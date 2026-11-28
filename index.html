@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1553B6">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>DropAffy</title>
@@ -170,10 +171,14 @@ nav a.x{display:none}
  .ct-card .ct-img{background:linear-gradient(135deg,#1A2650,#121A33)}
  .tag.s{background:#2A2210;color:#FFD98A}
 }
+.top{max-width:600px;margin:0 auto;padding:14px 16px 0;display:flex;align-items:center;gap:10px;font-size:1.15rem;letter-spacing:-.02em}
+.mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:1.1rem;background:linear-gradient(135deg,#1738C9,#6D8BFF);box-shadow:0 6px 14px rgba(36,85,244,.35)}
+@media(min-width:900px){.top{max-width:860px}}
 </style>
 </head>
 <body>
 <div id="toast" role="status"></div>
+<header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><b>DropAffy</b></header>
 <main id="app"><p class="card mut" aria-busy="true">Chargement…</p></main>
 <nav id="nav" aria-label="Navigation principale" hidden></nav>
 <script type="module">
@@ -219,6 +224,7 @@ const mail = d => `p${d}@users.dropaffy.app`;
 // ===== src/components/ui.js =====
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
+const topbar = document.getElementById('top');
 function toast(m) {
   const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block';
   clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 4500);
@@ -289,7 +295,7 @@ const ON = {
   '#/evolution': h => h === '#/evolution', '#/notifications': h => h === '#/notifications', '#/profile': h => /^#\/(profile|admin)/.test(h),
   '#/centrale': h => h.startsWith('#/centrale')};
 function setNav() {
-  const h = location.hash || '#/'; nav.hidden = false;
+  const h = location.hash || '#/'; nav.hidden = false; topbar.hidden = false;
   nav.innerHTML = TABS.map(([u, l, i, x]) => { const on = ON[u](h);
     return `<a href="${u}" class="${on ? 'on' : ''} ${x ? 'x' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${l}</a>`; }).join('');
 }
@@ -349,7 +355,7 @@ async function loadSession() {
 
 // ===== src/pages/auth.js =====
 function authView(onDone,mode='login'){
-  nav.hidden=true;const reg=mode==='register';
+  nav.hidden=true;topbar.hidden=true;const reg=mode==='register';
   app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>DropAffy</h1><p class="mut">Besoin ↔ Réseau ↔ Opportunité</p>
   <form id="f" class="card">${reg?'<label>Nom complet<input id="n" required autocomplete="name"></label>':''}
   <label>Numéro de téléphone<input id="p" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
