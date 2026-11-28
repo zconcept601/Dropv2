@@ -10,6 +10,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
 <script>
 window.addEventListener('error',e=>{document.body.insertAdjacentHTML('afterbegin','<pre style="padding:12px;color:#b00;white-space:pre-wrap">Erreur : '+e.message+'</pre>')});
+window.__dropaffyFail=function(msg){var a=document.getElementById('app');if(!a)return;a.innerHTML='<div class="card"><b>Connexion impossible</b><p class="mut">'+msg+'</p><button class="full" onclick="location.reload()">Réessayer</button></div>';};
+setTimeout(function(){if(!window.__dropaffyReady)window.__dropaffyFail('Le chargement prend trop de temps. Vérifiez votre connexion ou essayez avec un autre réseau (Wi-Fi ou données mobiles), puis réessayez.');},12000);
 </script>
 <style>
 :root{color-scheme:light dark;--bg:#F3F5FB;--surface:#fff;--ink:#0B1530;--mut:#66728A;--line:#E4E9F4;--brand:#2455F4;--brand2:#5B7CFF;--tint:#E8EEFF;--sun:#FFB020;--bad:#D92D3A;--g:var(--brand);--sh:0 1px 2px rgba(11,21,48,.05),0 10px 28px rgba(11,21,48,.07)}
@@ -147,10 +149,23 @@ nav a.x{display:none}
 </head>
 <body>
 <div id="toast" role="status"></div>
-<main id="app"></main>
+<main id="app"><p class="card mut" aria-busy="true">Chargement…</p></main>
 <nav id="nav" aria-label="Navigation principale" hidden></nav>
 <script type="module">
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+const SUPABASE_CDNS = [
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm',
+  'https://fastly.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm',
+  'https://gcore.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm',
+  'https://esm.sh/@supabase/supabase-js@2.45.4'
+];
+let createClient = null;
+for (const u of SUPABASE_CDNS) {
+  try { ({createClient} = await import(u)); if (createClient) break; } catch (_) {}
+}
+if (!createClient) {
+  window.__dropaffyFail('Un composant nécessaire n’a pas pu être chargé : votre réseau semble bloquer certains services. Essayez avec un autre réseau (Wi-Fi ou données mobiles), puis réessayez.');
+  await new Promise(() => {});
+}
 
 // ===== src/config.js =====
 const SUPABASE_URL = 'https://gawppzkswaszrqbsazby.supabase.co';
@@ -363,7 +378,7 @@ async function home() {
   <div class="grid3">
    <a class="card stat" href="#/activity/pub"><b>${pubActive}</b><span class="mut">Publications actives</span></a>
    <a class="card stat" href="#/contacts"><b>${d.contacts}</b><span class="mut">Mises en relation</span></a>
-   <a class="card stat" href="#/activity/affil"><b>${affActive}</b><span class="mut">Affiliations actives</span></a>
+   <a class="card stat" href="#/activity/commerce?onglet=partages"><b>${affActive}</b><span class="mut">Affiliations actives</span></a>
   </div>
 
   <h2>Accès rapide</h2>
@@ -902,6 +917,19 @@ const centraleService = (() => {
 // ===== src/pages/centrale/catalogue.js =====
 const CT_AV = {in_stock:'En stock', limited:'Stock limité', out_of_stock:'Rupture', unconfirmed:'À confirmer'};
 const ctStars = r => { const n = Math.round(r); return '★'.repeat(n) + '☆'.repeat(5 - n); };
+
+let ctAff = new Set();
+async function ctLoadAff() {
+  try {
+    const r = await sb.from('affiliations').select('product_id').eq('affiliate_id', state.me.id).eq('status', 'active');
+    ctAff = new Set((r.data || []).map(x => x.product_id));
+  } catch (_) { ctAff = new Set(); }
+}
+const ctRate = id => ctAff.has(id) ? 0.85 : 0.78;
+const ctGain = p => {
+  const t = Number(p.commission) || 0, aff = ctRate(p.id) >= 0.85;
+  return t - Math.round(t * (aff ? 0.09 : 0.14)) - Math.round(t * (aff ? 0.06 : 0.08));
+};
 function ctBanner() {
   if (!DEMO_MODE) return '';
   return `<div class="ct-banner">${icon('info')}<span>Données de démonstration : le backend La Centrale n’est pas encore branché.</span></div>`;
@@ -914,7 +942,7 @@ function ctCardProduct(p) {
       <div class="ct-badges">${p.certified ? '<span class="tag ct-cert">Certifié</span>' : ''}<span class="tag">${esc(CT_AV[p.availability] || '')}</span></div>
       <div class="ct-name">${esc(p.title)}</div>
       <div class="ct-price">${fcfa(p.price)}</div>
-      ${p.commission != null ? `<div class="ct-gain">Vous gagnez ${fcfa(p.commission)}</div>` : ''}
+      ${p.commission != null ? `<div class="ct-gain">Vous gagnez ${fcfa(ctGain(p))}</div>` : ''}
       ${p.reviews ? `<div class="ct-rate"><span class="ct-stars">${ctStars(p.rating)}</span> ${p.rating.toFixed(1)} (${p.reviews})</div>` : '<div class="ct-rate">Pas encore d’avis</div>'}
     </div></a>`;
 }
@@ -929,6 +957,7 @@ async function catalogue() {
     <form id="ctf" class="ct-search" role="search"><input id="ctq" type="search" placeholder="Que cherchez-vous ou voulez-vous vendre ?" value="${esc(ctState.q)}" aria-label="Rechercher un produit"></form>
     <div id="ctcats" class="ct-cats"></div>
     <div id="ctlist">${ctLoading()}</div>`;
+  await ctLoadAff();
   const list = document.getElementById('ctlist'), cats = document.getElementById('ctcats');
   const catsRows = await centraleService.listCategories().catch(() => []);
   const renderCats = () => {
@@ -965,6 +994,8 @@ async function centraleProduct(id) {
     const p = await centraleService.getProduct(id);
     if (!p) { app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}<p class="card">Produit introuvable.</p>`; return; }
     const st = ctPrev[id] = ctPrev[id] || {c:'none', a:'none'};
+    await ctLoadAff();
+    st.rate = ctRate(id);
     if (!DEMO_MODE && !st.loaded) { st.loaded = true;
       const pc = await sb.from('supplier_contacts').select('product_id').eq('user_id', state.me.id).eq('product_id', id).maybeSingle();
       if (pc.data) { const r = await sb.rpc('contact_supplier', {p_product_id:id}); const c = r.data && r.data[0];
@@ -974,7 +1005,7 @@ async function centraleProduct(id) {
       <h1>${esc(p.title)}</h1>
       <p class="ct-badges">${p.certified ? '<span class="tag ct-cert">Certifié</span>' : ''}<span class="tag">${esc(p.category || 'Général')}</span><span class="tag">${esc(CT_AV[p.availability] || '')}</span></p>
       <div class="ct-card" style="margin-bottom:12px"><div class="ct-img">${p.image ? `<img src="${esc(p.image)}" alt="">` : initial}</div></div>
-      <div class="card"><div class="row"><b style="font-size:1.35rem">${fcfa(p.price)}</b><span class="ct-gain">Vous gagnez ${fcfa(p.commission)}</span></div>
+      <div class="card"><div class="row"><b style="font-size:1.35rem">${fcfa(p.price)}</b><span class="ct-gain">Vous gagnez ${fcfa(ctGain(p))}</span></div>
         <p style="margin:10px 0 0">${esc(p.description)}</p>
         ${p.conditions ? `<p class="mut" style="margin-top:10px"><b>Conditions :</b> ${esc(p.conditions)}</p>` : ''}
         <p class="mut" style="margin-top:10px">Fournisseur : <b>${esc(p.sup)}</b>${p.city ? ' · ' + esc(p.city) : ''}</p></div>
@@ -986,15 +1017,22 @@ async function centraleProduct(id) {
       const contact = st.c === 'paid'
         ? `<div class="card"><span class="tag ct-cert">Contact réglé</span><p class="mut" style="margin:6px 0 10px">Coordonnées de ${esc(p.sup)}.</p>${(st.wa || DEMO_MODE) ? `<a class="btn full" href="https://wa.me/${st.wa || DEMO_WA}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ''}${st.ph ? `<a class="btn alt full" href="tel:${esc(st.ph)}">Appeler ${esc(st.ph)}</a>` : ''}</div>`
         : `<button class="alt full" id="ctc">Contacter le fournisseur · 100 FCFA</button>`;
-      act.innerHTML = `<button class="full" id="ctpromo">Promouvoir ce produit</button>
+      act.innerHTML = `<button class="full" id="ctpromo">Partager ce produit</button>
         <form id="saleForm" class="card">
         <b>Commander pour un client</b>
+        <p class="ct-com" id="saleGain"></p>
         <label>Nom du client<input id="saleCustomer" minlength="2" required></label>
         <label>Téléphone du client<input id="salePhone" type="tel" required></label>
         <label>Quantité<input id="saleQuantity" type="number" min="1" max="1000" value="1" required></label>
         <button class="full" type="submit">Commander</button></form>
         ${p.supId ? `<a class="btn alt full" href="#/centrale/f/${encodeURIComponent(p.supId)}">Découvrir les offres de ce fournisseur</a>` : ''}
         ${contact}`;
+      const gainEl = document.getElementById('saleGain'), qtyEl = document.getElementById('saleQuantity');
+      const updGain = () => {
+        const n = Math.max(1, Math.min(1000, Number(qtyEl.value) || 1));
+        gainEl.textContent = `Votre commission pour ${n} unité(s) : ${fcfa(ctGain({id, commission:p.commission * n}))} (${Math.round(st.rate * 100)} %)` + (st.rate < 0.85 ? ' · plus élevée si vous êtes affilié à ce produit' : '');
+      };
+      qtyEl.oninput = updGain; updGain();
       document.getElementById('ctpromo').onclick = async () => {
         const url = location.origin + location.pathname + '#/centrale/p/' + encodeURIComponent(id);
         const text = `${p.title} · ${fcfa(p.price)} — à découvrir sur DropAffy`;
@@ -1047,6 +1085,7 @@ async function centraleSupplier(sid) {
   sid = decodeURIComponent(sid || '');
   app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}${ctLoading()}`;
   try {
+    await ctLoadAff();
     const rows = await centraleService.listBySupplier(sid);
     const name = rows[0]?.sup || 'ce fournisseur';
     app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}<h1>Offres de ${esc(name)}</h1>
@@ -1089,7 +1128,10 @@ async function route() {
     app.innerHTML = '<p class="card">Impossible de charger cet écran. Vérifiez votre connexion puis réessayez.</p>' + (e?.message ? `<p class="card mut">${esc(e.message)}</p>` : '');
   }
 }
-async function boot() { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; route(); }
+async function boot() {
+  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; route(); window.__dropaffyReady = true; }
+  catch (_) { window.__dropaffyFail('Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.'); }
+}
 
 window.addEventListener('hashchange', route);
 sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { state.me = null; state.isAdmin = false; state.isAmbassador = false; route(); } });
