@@ -304,13 +304,12 @@ async function home() {
   const opp = (t, cols, owner) => sb.from(t).select(cols).eq('status', t === 'products' ? 'active' : 'approved').neq(owner, me).order('created_at', {ascending:false}).limit(3);
   const live = t => t === 'products' ? opp(t, 'id,title,category,price,created_at', 'created_by') : opp(t, 'id,title,category,city,created_at,expires_at', 'user_id').gt('expires_at', now);
   const mine = t => sb.from(t).select('status').eq('user_id', me).limit(300);
-  const [d, pf, o1, o2, o3, mo, ms, mp, mt, mpr, aff, a1, a2, a3, a4, a5, a6, fq] = await Promise.all([
+  const [d, pf, o1, o2, o3, mo, ms, mp, mt, mpr, a1, a2, a3, a4, a5, a6, fq] = await Promise.all([
     q(sb.rpc('member_dashboard')),
     sb.from('profiles').select('full_name').eq('id', me).maybeSingle(),
     live('offers'), live('searches'), live('products'),
     mine('offers'), mine('searches'), mine('properties'), mine('transport_requests'),
     sb.from('products').select('status').eq('created_by', me).limit(300),
-    sb.from('product_leads').select('id,status').eq('user_id', me).eq('kind', 'promote').limit(50),
     pend('offers'), pend('searches'), pend('properties'), pend('transport_requests'), pend('products'), pend('withdrawal_requests'), state.isAdmin ? sb.rpc('finance_sales_queue') : {data:null}]);
   const FQ = fq?.data || {};
 
@@ -507,7 +506,7 @@ async function activityHub() {
     cnt('contact_requests', x => x.eq('requester_id', me)),
     cnt('contact_requests', x => x.eq('requester_id', me).eq('status', 'pending')),
     cnt('product_leads', x => x.eq('user_id', me).eq('kind', 'promote').eq('status', 'new')),
-    cnt('product_leads', x => x.eq('user_id', me).eq('kind', 'promote').eq('status', 'validated')),
+    cnt('affiliations', x => x.eq('affiliate_id', me).eq('status', 'active')),
     dueInfo()
   ]);
   const all = {};
@@ -522,14 +521,13 @@ async function activityHub() {
     [pendingPub, 'publication(s) en attente de validation', '#/activity/publications?statut=pending'],
     [reqRecvPending, 'demande(s) de relation reçue(s) à traiter', '#/activity/relations?onglet=recues&statut=pending'],
     [rejectedPub, 'publication(s) refusée(s) à corriger', '#/activity/publications?statut=rejected'],
-    [leadsNew, 'demande(s) de promotion à examiner', '#/activity/commerce?onglet=partages'],
     [due.n > 0 ? due.n : 0, 'mise(s) en relation à régler (' + fcfa(due.sum) + ')', '#/activity/relations']
   ].filter(x => x[0] > 0).slice(0, 4);
 
   const tiles = [
     ['briefcase', 'Mes publications', '#/activity/publications', `${tot} au total · ${pendingPub} en attente`],
     ['contacts', 'Mes mises en relation', '#/activity/relations', `${reqRecvTotal} reçue(s) · ${reqSentTotal} envoyée(s)`],
-    ['store', 'Mon espace commercial', '#/activity/commerce', `${leadsNew} promo · ${leadsAffValidated} affiliation(s)`],
+    ['store', 'Mon espace commercial', '#/activity/commerce', `${leadsAffValidated} affiliation(s)`],
     ['trend', 'Mes ventes', '#/activity/ventes', 'Commandes et commissions'],
     ['megaphone', 'Mes campagnes', '#/activity/campagnes', 'DropAds — bientôt disponible']
   ];
@@ -546,7 +544,6 @@ async function activityHub() {
       <a class="card stat" href="#/activity/relations?onglet=envoyees"><b>${reqSentTotal}</b><span class="mut">Demandes envoyées (total)</span></a>
       <a class="card stat" href="#/activity/relations?onglet=envoyees&statut=pending"><b>${reqSentPending}</b><span class="mut">Demandes envoyées en attente</span></a>
       <a class="card stat" href="#/activity/commerce?onglet=partages"><b>${leadsAffValidated}</b><span class="mut">Affiliations actives</span></a>
-      <a class="card stat" href="#/activity/commerce?onglet=partages"><b>${leadsNew}</b><span class="mut">Promotions à examiner</span></a>
     </div>
     <h2>Explorer</h2>
     <div class="grid">${tiles.map(([i, l, h, d]) => `<a class="card act-tile" href="${h}"><span class="ico">${icon(i)}</span><b>${esc(l)}</b><span class="mut">${esc(d)}</span></a>`).join('')}</div>
@@ -640,20 +637,43 @@ async function activityCommerce(onglet) {
     const rows = (await q(sb.from('product_leads').select('id,status,product_id,kind,created_at,products(title)').eq('user_id', me).neq('kind', 'promote').order('created_at', {ascending:false}).limit(50))) || [];
     const LSTAT = {new:'En attente', validated:'Acceptée', refused:'Refusée'};
     body = `<p class="mut">Demandes de contact reçues sur vos produits.</p>` +
-      (rows.map(x => `<a class="card row" href="#/product/${x.product_id}"><span>${esc(x.products?.title || 'Produit')}<br><span class="mut">${dt(x.created_at)} · ${esc(x.kind || 'contact')}</span></span><span class="act-status ${x.status === 'validated' ? 'fulfilled' : x.status === 'refused' ? 'rejected' : 'pending'}">${esc(LSTAT[x.status] || x.status)}</span></a>`).join('')
+      (rows.map(x => `<a class="card row" href="#/product/${esc(x.product_id)}"><span>${esc(x.products?.title || 'Produit')}<br><span class="mut">${dt(x.created_at)} · ${esc(x.kind || 'contact')}</span></span><span class="act-status ${x.status === 'validated' ? 'fulfilled' : x.status === 'refused' ? 'rejected' : 'pending'}">${esc(LSTAT[x.status] || x.status)}</span></a>`).join('')
        || `<div class="card act-empty"><b>Aucune demande de contact.</b>Les demandes adressées à vos produits apparaîtront ici.</div>`);
   } else {
-    const rows = (await q(sb.from('affiliations').select('id,status,product_id,products(title)').eq('affiliate_id', me).in('status', ['active', 'pending']).order('created_at', {ascending:false}).limit(50))) || [];
+    const rows = (await q(sb.from('affiliations').select('id,status,product_id,products(title),created_at').eq('affiliate_id', me).in('status', ['active','pending']).order('created_at', {ascending:false}).limit(50))) || [];
     body = `<p class="mut">Produits pour lesquels vous êtes affilié (commission à 85 %).</p>` +
-      (rows.map(x => `<a class="card row" href="#/product/${x.product_id}"><span>${esc(x.products?.title || 'Produit')}</span><span class="act-status ${x.status === 'active' ? 'fulfilled' : 'pending'}">${x.status === 'active' ? 'Active' : 'En attente'}</span></a>`).join('')
+      (rows.map(x => `<a class="card row" href="#/product/${esc(x.product_id)}"><span>${esc(x.products?.title || 'Produit')}</span><span class="act-status ${x.status === 'active' ? 'fulfilled' : 'pending'}">${x.status === 'active' ? 'Active' : 'En attente'}</span></a>`).join('')
        || `<div class="card act-empty"><b>Aucun produit partagé.</b>Vos affiliations apparaîtront ici.</div>`);
   }
 
-  const tabs = [['produits', 'Produits et fiches'], ['contacts', 'Demandes de contact'], ['ventes', 'Mes ventes'], ['partages', 'Produits partagés']];
+  const tabs = [
+    ['produits', 'Produits et fiches'],
+    ['contacts', 'Demandes de contact'],
+    ['ventes', 'Mes ventes'],
+    ['partages', 'Produits partagés']
+  ];
   app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mon espace commercial</h1>
     <div class="act-subtabs">${tabs.map(([k, l]) => `<button class="${onglet === k ? '' : 'alt'}" data-o="${k}">${l}</button>`).join('')}</div>
     ${body}`;
-  app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => activityCommerce(b.dataset.o));
+  app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => b.dataset.o === 'ventes' ? activitySales('') : activityCommerce(b.dataset.o));
+}
+
+// --- E. Mes ventes ---
+async function activitySales(statut) {
+  const rows = (await q(sb.rpc('list_sales', {p_view:'mine'}))) || [];
+  const labels = {declared:'Déclarée', paid:'Payée', confirmed:'Confirmée', validated:'Validée', rejected:'Refusée', cancelled:'Annulée', refunded:'Remboursée'};
+  const filters = [['','Toutes'], ['declared','Déclarées'], ['paid','Payées'], ['confirmed','Confirmées'], ['validated','Validées'], ['cancelled','Annulées']];
+  const list = rows.filter(x => !statut || x.status === statut);
+  app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mes ventes</h1>
+    <div class="act-filters">${filters.map(([k,l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
+    ${list.map(x => { const valid = x.status === 'validated'; const cls = valid ? 'fulfilled' : ['rejected','cancelled','refunded'].includes(x.status) ? 'rejected' : 'pending';
+      const customer = x.customer_name ?? x.customer ?? x.client_name ?? '';
+      return `<div class="card"><div class="row"><b>${esc(x.title || x.product_title || 'Produit')}</b><span class="act-status ${cls}">${esc(labels[x.status] || x.status || '—')}</span></div>
+        <p class="mut">Quantité : ${esc(x.quantity ?? 0)} · Montant : ${fcfa(x.amount)}<br>Client : ${esc(customer)}<br>${dt(x.created_at)}</p>
+        <b>Commission : ${fcfa(x.affiliate_share)}</b> <span class="mut">${valid ? '(créditée au portefeuille)' : '(en attente de validation)'}</span>
+        ${x.reject_reason ? `<p class="mut">Motif : ${esc(x.reject_reason)}</p>` : ''}</div>`;
+    }).join('') || `<div class="card act-empty"><b>Aucune vente.</b>Vos commandes apparaîtront ici.</div>`}`;
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activitySales(b.dataset.f));
 }
 
 // --- E. Mes transactions — pas de support backend côté membre ---
@@ -674,20 +694,6 @@ function activityCampaigns() {
 }
 
 // --- Routeur interne du volet Activité ---
-const SST = {declared:'Déclarée', paid:'Payée', confirmed:'Confirmée', validated:'Validée', rejected:'Refusée', cancelled:'Annulée', refunded:'Remboursée'};
-async function activitySales(statut) {
-  const rows = (await q(sb.rpc('list_sales', {p_view:'mine'}))) || [];
-  const F = [['', 'Toutes'], ['declared', 'Déclarées'], ['paid', 'Payées'], ['confirmed', 'Confirmées'], ['validated', 'Validées'], ['cancelled', 'Annulées']];
-  const cls = s => s === 'validated' ? 'fulfilled' : ['rejected', 'cancelled', 'refunded'].includes(s) ? 'rejected' : 'pending';
-  const list = rows.filter(x => !statut || x.status === statut);
-  app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mes ventes</h1>
-    <div class="act-filters">${F.map(([k, l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
-    ${list.map(x => `<div class="card"><div class="row"><b>${esc(x.product_title)}</b><span class="act-status ${cls(x.status)}">${esc(SST[x.status] || x.status)}</span></div>
-      <span class="mut">${x.quantity} × · ${fcfa(x.amount)} · ${esc(x.customer_name)} · ${dt(x.created_at)}</span>
-      <p style="margin:6px 0 0">Commission : <b>${fcfa(x.affiliate_share)}</b> <span class="mut">${x.status === 'validated' ? '(créditée au portefeuille)' : '(en attente de validation)'}</span></p>
-      ${x.reject_reason ? `<p class="mut">Motif : ${esc(x.reject_reason)}</p>` : ''}</div>`).join('') || '<div class="card act-empty"><b>Aucune vente.</b>Vos commandes apparaîtront ici.</div>'}`;
-  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activitySales(b.dataset.f));
-}
 async function activities(sub, b) {
   const subRoute = (b || '').split('?')[0];
   const params = new URLSearchParams((b || '').split('?')[1] || '');
@@ -695,14 +701,14 @@ async function activities(sub, b) {
   if (subRoute === 'publications') return activityPublications(params.get('statut') || '');
   if (subRoute === 'relations') return activityRelations(params.get('onglet') || 'recues', params.get('statut') || '');
   if (subRoute === 'commerce') return activityCommerce(params.get('onglet') || 'produits');
+  if (subRoute === 'ventes') return activitySales(params.get('statut') || '');
   if (subRoute === 'transactions') return activityTransactions();
   if (subRoute === 'campagnes') return activityCampaigns();
-  if (subRoute === 'ventes') return activitySales(params.get('statut') || '');
   // Rétro-compatibilité anciennes routes
   if (subRoute === 'pub') return activityPublications('');
   if (subRoute === 'requests') return activityRelations('recues', '');
   if (subRoute === 'products') return activityCommerce('produits');
-  if (subRoute === 'affil') return activityCommerce('partages');
+  if (subRoute === 'affil') return activityCommerce('affiliations');
   if (subRoute === 'orders') return activityTransactions();
   if (subRoute === 'ads') return activityCampaigns();
   return activityHub();
@@ -750,11 +756,11 @@ async function evolution() {
 let filt = 'all';
 const WSTAT = {pending:'En attente', paid:'Payé', rejected:'Refusé', cancelled:'Annulé'};
 async function wallet() {
-  const [d, tx, cm, wd, due, ac] = await Promise.all([q(sb.rpc('member_dashboard')),
+  const [d, tx, cm, ac, wd, due] = await Promise.all([q(sb.rpc('member_dashboard')),
     sb.from('wallet_transactions').select('*').order('created_at', {ascending:false}).limit(50),
     sb.from('commission_ledger').select('*').order('created_at', {ascending:false}).limit(50),
-    sb.from('withdrawal_requests').select('*').order('created_at', {ascending:false}).limit(30), dueInfo(),
-    sb.from('affiliate_commissions').select('amount,role,created_at').eq('beneficiary_id', state.me.id).in('role', ['affiliate', 'ambassador']).order('created_at', {ascending:false}).limit(50)]);
+    sb.from('affiliate_commissions').select('amount,role,created_at').eq('beneficiary_id', state.me.id).in('role', ['affiliate','ambassador']).order('created_at', {ascending:false}).limit(50),
+    sb.from('withdrawal_requests').select('*').order('created_at', {ascending:false}).limit(30), dueInfo()]);
   const rows = [...(cm.data || []).map(c => ({t:'gain', date:c.created_at, label:'Commission · 40 % d’un abonnement fournisseur', amt:c.amount, st:'Validé', ok:true})),
     ...(ac.data || []).map(c => ({t:'gain', date:c.created_at, label:c.role === 'affiliate' ? 'Commission · vente validée' : 'Commission ambassadeur · vente validée', amt:c.amount, st:'Validé', ok:true})),
     ...(tx.data || []).map(x => ({t:['payment', 'debit'].includes(x.transaction_type) ? 'spend' : 'recharge', date:x.created_at, label:x.description || x.transaction_type, amt:x.amount, st:x.status === 'completed' ? 'Terminé' : x.status, ok:x.status === 'completed'})),
@@ -958,8 +964,10 @@ async function centraleProduct(id) {
       const pc = await sb.from('supplier_contacts').select('product_id').eq('user_id', state.me.id).eq('product_id', id).maybeSingle();
       if (pc.data) { const r = await sb.rpc('contact_supplier', {p_product_id:id}); const c = r.data && r.data[0];
         if (c) { st.c = 'paid'; st.wa = norm(c.whatsapp || ''); st.ph = c.phone || ''; } } }
-    const af = await sb.from('affiliations').select('id').eq('affiliate_id', state.me.id).eq('product_id', id).eq('status', 'active').maybeSingle();
-    st.rate = af.data ? 0.85 : 0.78;
+    if (!DEMO_MODE) {
+      const affiliation = await sb.from('affiliations').select('id').eq('affiliate_id', state.me.id).eq('product_id', id).eq('status', 'active').maybeSingle();
+      st.rate = affiliation.data ? 0.85 : 0.78;
+    } else st.rate = 0.78;
     const initial = (p.title || '?').trim().charAt(0).toUpperCase();
     app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}
       <h1>${esc(p.title)}</h1>
@@ -979,16 +987,22 @@ async function centraleProduct(id) {
       const C = {
         none:`<button class="full" id="ctc">Contacter le fournisseur · 100 FCFA</button>`,
         paid:`<div class="card"><span class="tag ct-cert">Contact réglé</span><p class="mut" style="margin:6px 0 10px">Coordonnées de ${esc(p.sup)}.</p>${(st.wa || DEMO_MODE) ? `<a class="btn full" href="https://wa.me/${st.wa || DEMO_WA}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ''}${st.ph ? `<a class="btn alt full" href="tel:${esc(st.ph)}">Appeler ${esc(st.ph)}</a>` : ''}</div>`};
-      act.innerHTML = C[st.c === 'paid' ? 'paid' : 'none'] + `<form id="of" class="card"><b>Commander pour un client</b>
-  <p class="mut">Votre commission : <b>${fcfa(Math.round(p.commission * st.rate))}</b> par unité (${Math.round(st.rate * 100)} %)${st.rate < 0.85 ? ' · plus élevée si vous êtes affilié à ce produit' : ''}.</p>
-  <label>Nom du client<input id="ocn" required minlength="2"></label>
-  <label>Téléphone du client<input id="ocp" type="tel" required></label>
-  <label>Quantité<input id="ocq" type="number" min="1" max="1000" value="1" required></label>
-  <button class="full">Commander</button></form>`;
-      document.getElementById('of').onsubmit = async e => { e.preventDefault();
-        try { await q(sb.rpc('declare_sale', {p_product_id:id, p_quantity:Number(document.getElementById('ocq').value),
-          p_customer_name:document.getElementById('ocn').value.trim(), p_customer_phone:document.getElementById('ocp').value.trim(), p_note:null}));
-          toast('Commande enregistrée.'); location.hash = '#/activity/ventes'; } catch (_) {} };
+      const unitCommission = Math.round(p.commission * st.rate);
+      act.innerHTML = C[st.c === 'paid' ? 'paid' : 'none'] + `<form id="saleForm" class="card">
+        <b>Commander pour un client</b>
+        <p class="ct-com">Votre commission : ${fcfa(unitCommission)} par unité (${Math.round(st.rate * 100)} %)${st.rate === 0.78 ? ' · plus élevée si vous êtes affilié à ce produit' : ''}</p>
+        <label>Nom du client<input id="saleCustomer" minlength="2" required></label>
+        <label>Téléphone du client<input id="salePhone" type="tel" required></label>
+        <label>Quantité<input id="saleQuantity" type="number" min="1" max="1000" value="1" required></label>
+        <button class="full" type="submit">Commander</button></form>`;
+      document.getElementById('saleForm').onsubmit = async e => { e.preventDefault();
+        const customerName = document.getElementById('saleCustomer').value.trim();
+        const customerPhone = document.getElementById('salePhone').value.trim();
+        const quantity = Number(document.getElementById('saleQuantity').value);
+        if (customerName.length < 2 || !customerPhone || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { toast('Vérifiez les informations de la commande.'); return; }
+        try { await q(sb.rpc('declare_sale', {p_product_id:id, p_quantity:quantity, p_customer_name:customerName, p_customer_phone:customerPhone, p_note:null}));
+          toast('Commande enregistrée.'); location.hash = '#/activity/ventes'; } catch (_) {}
+      };
       const c = document.getElementById('ctc');
       if (c) c.onclick = async () => { if (!confirm('Débiter 100 FCFA de votre portefeuille pour afficher les coordonnées du fournisseur ?')) return;
         if (DEMO_MODE) { st.c = 'paid'; st.wa = DEMO_WA; drawAct(); drawPrev(); return; }
