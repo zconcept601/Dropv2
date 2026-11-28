@@ -870,15 +870,20 @@ const DEMO_WA = '22600000000';
 
 // ===== src/services/centrale.js =====
 const centraleService = (() => {
-  const SEL = 'id,title,description,category,price,commission,availability,suppliers(display_name,certified,city)';
+  const SEL = 'id,title,description,category,price,commission,availability,suppliers(id,display_name,certified,city)';
+  const SEL_SUP = 'id,title,description,category,price,commission,availability,suppliers!inner(id,display_name,certified,city)';
   const shape = r => ({id:r.id, title:r.title, description:r.description || '', category:r.category || '', price:Number(r.price), commission:Number(r.commission),
-    availability:r.availability, sup:r.suppliers?.display_name || 'Fournisseur', city:r.suppliers?.city || '', certified:!!r.suppliers?.certified,
+    availability:r.availability, sup:r.suppliers?.display_name || 'Fournisseur', city:r.suppliers?.city || '', certified:!!r.suppliers?.certified, supId:r.suppliers?.id || '',
     image:'', conditions:'', rating:0, reviews:0});
   async function listProducts({q:term = '', category = ''} = {}) {
     let x = sb.from('products').select(SEL).eq('status', 'active').order('created_at', {ascending:false}).limit(60);
     if (category) x = x.eq('category', category);
     const t = term.replace(/[%,()*]/g, ' ').trim();
     if (t) x = x.or(`title.ilike.%${t}%,description.ilike.%${t}%`);
+    return ((await q(x)) || []).map(shape);
+  }
+  async function listBySupplier(supId) {
+    const x = sb.from('products').select(SEL_SUP).eq('status', 'active').eq('suppliers.id', supId).order('created_at', {ascending:false}).limit(60);
     return ((await q(x)) || []).map(shape);
   }
   async function listCategories() {
@@ -891,7 +896,7 @@ const centraleService = (() => {
   }
   async function listReviews() { return []; }
   async function addReview() {}
-  return { listProducts, listCategories, getProduct, listReviews, addReview };
+  return { listProducts, listBySupplier, listCategories, getProduct, listReviews, addReview };
 })();
 
 // ===== src/pages/centrale/catalogue.js =====
@@ -964,10 +969,6 @@ async function centraleProduct(id) {
       const pc = await sb.from('supplier_contacts').select('product_id').eq('user_id', state.me.id).eq('product_id', id).maybeSingle();
       if (pc.data) { const r = await sb.rpc('contact_supplier', {p_product_id:id}); const c = r.data && r.data[0];
         if (c) { st.c = 'paid'; st.wa = norm(c.whatsapp || ''); st.ph = c.phone || ''; } } }
-    if (!DEMO_MODE) {
-      const affiliation = await sb.from('affiliations').select('id').eq('affiliate_id', state.me.id).eq('product_id', id).eq('status', 'active').maybeSingle();
-      st.rate = affiliation.data ? 0.85 : 0.78;
-    } else st.rate = 0.78;
     const initial = (p.title || '?').trim().charAt(0).toUpperCase();
     app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}
       <h1>${esc(p.title)}</h1>
@@ -976,25 +977,31 @@ async function centraleProduct(id) {
       <div class="card"><div class="row"><b style="font-size:1.35rem">${fcfa(p.price)}</b><span class="ct-gain">Vous gagnez ${fcfa(p.commission)}</span></div>
         <p style="margin:10px 0 0">${esc(p.description)}</p>
         ${p.conditions ? `<p class="mut" style="margin-top:10px"><b>Conditions :</b> ${esc(p.conditions)}</p>` : ''}
-        <p class="mut" style="margin-top:10px">Fournisseur : <b>${esc(p.sup)}</b>${p.city ? ' · ' + esc(p.city) : ''} · ses coordonnées sont sur sa fiche</p></div>
+        <p class="mut" style="margin-top:10px">Fournisseur : <b>${esc(p.sup)}</b>${p.city ? ' · ' + esc(p.city) : ''}</p></div>
       <div id="ctact"></div>
-      <h2>Comment ça marche</h2>
-      <div class="ct-steps ct-steps4"><span><b>1</b> Je promeus</span><span><b>2</b> Le client paie DropAffy</span><span><b>3</b> La vente est validée</span><span><b>4</b> Je suis payé</span></div>
       <div id="ctrev"></div>
       ${DEMO_MODE ? '<div class="ct-prev"><b>Aperçu démo des états</b><div class="mut">Contact</div><div class="ct-cats" id="pc"></div></div>' : ''}`;
     const act = document.getElementById('ctact');
     function drawAct() {
-      const C = {
-        none:`<button class="full" id="ctc">Contacter le fournisseur · 100 FCFA</button>`,
-        paid:`<div class="card"><span class="tag ct-cert">Contact réglé</span><p class="mut" style="margin:6px 0 10px">Coordonnées de ${esc(p.sup)}.</p>${(st.wa || DEMO_MODE) ? `<a class="btn full" href="https://wa.me/${st.wa || DEMO_WA}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ''}${st.ph ? `<a class="btn alt full" href="tel:${esc(st.ph)}">Appeler ${esc(st.ph)}</a>` : ''}</div>`};
-      const unitCommission = Math.round(p.commission * st.rate);
-      act.innerHTML = C[st.c === 'paid' ? 'paid' : 'none'] + `<form id="saleForm" class="card">
+      const contact = st.c === 'paid'
+        ? `<div class="card"><span class="tag ct-cert">Contact réglé</span><p class="mut" style="margin:6px 0 10px">Coordonnées de ${esc(p.sup)}.</p>${(st.wa || DEMO_MODE) ? `<a class="btn full" href="https://wa.me/${st.wa || DEMO_WA}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ''}${st.ph ? `<a class="btn alt full" href="tel:${esc(st.ph)}">Appeler ${esc(st.ph)}</a>` : ''}</div>`
+        : `<button class="alt full" id="ctc">Contacter le fournisseur · 100 FCFA</button>`;
+      act.innerHTML = `<button class="full" id="ctpromo">Promouvoir ce produit</button>
+        <form id="saleForm" class="card">
         <b>Commander pour un client</b>
-        <p class="ct-com">Votre commission : ${fcfa(unitCommission)} par unité (${Math.round(st.rate * 100)} %)${st.rate === 0.78 ? ' · plus élevée si vous êtes affilié à ce produit' : ''}</p>
         <label>Nom du client<input id="saleCustomer" minlength="2" required></label>
         <label>Téléphone du client<input id="salePhone" type="tel" required></label>
         <label>Quantité<input id="saleQuantity" type="number" min="1" max="1000" value="1" required></label>
-        <button class="full" type="submit">Commander</button></form>`;
+        <button class="full" type="submit">Commander</button></form>
+        ${p.supId ? `<a class="btn alt full" href="#/centrale/f/${encodeURIComponent(p.supId)}">Découvrir les offres de ce fournisseur</a>` : ''}
+        ${contact}`;
+      document.getElementById('ctpromo').onclick = async () => {
+        const url = location.origin + location.pathname + '#/centrale/p/' + encodeURIComponent(id);
+        const text = `${p.title} · ${fcfa(p.price)} — à découvrir sur DropAffy`;
+        try { if (navigator.share) { await navigator.share({title:p.title, text, url}); return; } }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+        window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
+      };
       document.getElementById('saleForm').onsubmit = async e => { e.preventDefault();
         const customerName = document.getElementById('saleCustomer').value.trim();
         const customerPhone = document.getElementById('salePhone').value.trim();
@@ -1036,9 +1043,23 @@ async function centraleProduct(id) {
 const ROUTES = {'':home, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile,
   admin:a => a === 'centrale' ? adminCentrale() : a === 'finance' ? adminFinance() : admin(), p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
 
+async function centraleSupplier(sid) {
+  sid = decodeURIComponent(sid || '');
+  app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}${ctLoading()}`;
+  try {
+    const rows = await centraleService.listBySupplier(sid);
+    const name = rows[0]?.sup || 'ce fournisseur';
+    app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}<h1>Offres de ${esc(name)}</h1>
+      ${rows[0]?.city ? `<p class="mut" style="margin-top:-8px">${esc(rows[0].city)}</p>` : ''}
+      ${rows.length ? `<div class="ct-grid">${rows.map(ctCardProduct).join('')}</div>` : `<div class="ct-empty card"><b>Aucune offre active pour ce fournisseur.</b>Revenez plus tard.</div>`}`;
+  } catch (_) {
+    app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}<p class="card">Impossible de charger les offres de ce fournisseur.</p>`;
+  }
+}
 async function centraleRoot(a, b) {
   if (!a) return catalogue();
   if (a === 'p') return centraleProduct(b);
+  if (a === 'f') return centraleSupplier(b);
   if (a === 'mes-recos') return comingSoonCt('Mes recommandations', 'Le suivi des ventes et des commissions sera activé avec le backend La Centrale.');
   if (a === 'ambassadeur') return comingSoonCt('Espace ambassadeur', 'La gestion des offres sera activée avec le backend La Centrale.');
   if (a === 'admin') return comingSoonCt('Administration La Centrale', 'La file de validation et de certification sera activée avec le backend La Centrale.');
