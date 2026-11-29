@@ -181,6 +181,12 @@ nav a.x{display:none}
 .ct-partner .tag{background:#ffffff2e;color:#fff;margin:0 0 8px}
 .ct-partner p{margin:0 0 12px;color:#fff;opacity:.92;font-size:.95rem}
 .ct-partner button{margin:0;background:#fff;color:#1738C9;box-shadow:none}
+.prof-head{display:flex;align-items:center;gap:14px;margin:4px 0 10px}
+.avatar{width:56px;height:56px;flex:none;border-radius:18px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:1.5rem;background:linear-gradient(135deg,#1738C9,#6D8BFF);box-shadow:0 8px 18px rgba(36,85,244,.3)}
+.stack{display:grid;gap:8px;margin-bottom:12px}.stack button{margin:0}
+.pbar{height:8px;border-radius:99px;background:var(--tint);overflow:hidden}.pbar i{display:block;height:100%;border-radius:99px;background:var(--brand)}
+details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
+details.card[open] summary{margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -247,13 +253,17 @@ function askDialog(o) {
     const [bc, bo] = f.querySelectorAll('.dlg-btns button'); bc.textContent = o.cancel; bo.textContent = o.ok; if (o.danger) bo.className = 'bad';
     let bx = null;
     if (o.closable) { bx = document.createElement('button'); bx.type = 'button'; bx.className = 'dlg-x'; bx.setAttribute('aria-label', 'Fermer'); bx.textContent = '×'; f.classList.add('has-x'); f.appendChild(bx); }
-    let inp = null;
-    if (o.input) {
-      inp = document.createElement('input'); inp.setAttribute('aria-labelledby', 'dlgM'); inp.autocomplete = 'off'; inp.required = true;
-      if (o.inputmode) inp.inputMode = o.inputmode;
-      f.insertBefore(inp, f.querySelector('.dlg-btns'));
-    }
-    const none = () => inp ? null : false;
+    const fields = o.fields || (o.input ? [{key:'v', inputmode:o.inputmode}] : []);
+    const btns = f.querySelector('.dlg-btns');
+    const ins = fields.map(fd => {
+      const i = document.createElement('input'); i.autocomplete = fd.type === 'password' ? 'new-password' : 'off'; i.required = true; i.dataset.k = fd.key;
+      if (fd.inputmode) i.inputMode = fd.inputmode; if (fd.type) i.type = fd.type;
+      if (fd.label) { const l = document.createElement('label'); l.textContent = fd.label; l.appendChild(i); f.insertBefore(l, btns); }
+      else { i.setAttribute('aria-labelledby', 'dlgM'); f.insertBefore(i, btns); }
+      return i;
+    });
+    const val = i => i.type === 'password' ? i.value : i.value.trim();
+    const none = () => ins.length ? null : false;
     const onKey = e => {
       if (e.key === 'Escape') { e.preventDefault(); done(none()); }
       else if (e.key === 'Tab') {
@@ -263,17 +273,23 @@ function askDialog(o) {
       }
     };
     const done = v => { document.removeEventListener('keydown', onKey, true); ov.remove(); try { prev && prev.focus && prev.focus(); } catch (_) {} resolve(v); };
-    f.onsubmit = e => { e.preventDefault(); if (inp) { const v = inp.value.trim(); if (!v) { inp.focus(); return; } done(v); } else done(true); };
+    f.onsubmit = e => {
+      e.preventDefault();
+      if (!ins.length) { done(true); return; }
+      const miss = ins.find(i => !val(i)); if (miss) { miss.focus(); return; }
+      done(o.fields ? Object.fromEntries(ins.map(i => [i.dataset.k, val(i)])) : val(ins[0]));
+    };
     bc.onclick = () => done(none());
     if (bx) bx.onclick = () => done(none());
     ov.addEventListener('click', e => { if (e.target === ov) done(none()); });
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(ov);
-    (inp || bo).focus();
+    (ins[0] || bo).focus();
   });
 }
 const askConfirm = (message, o = {}) => askDialog({title:'Confirmation', ok:'Confirmer', cancel:'Annuler', ...o, message});
 const askText = (message, o = {}) => askDialog({title:'Information requise', ok:'Valider', cancel:'Annuler', ...o, message, input:true});
+const askForm = (message, fields, o = {}) => askDialog({title:'Information requise', ok:'Valider', cancel:'Annuler', ...o, message, fields});
 const P = {
   home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
   community:'<path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/>',
@@ -894,67 +910,114 @@ async function wallet() {
 
 // ===== src/pages/profile.js =====
 async function profile(){
-  const p=await q(sb.from('profiles').select('*').eq('id',state.me.id).single());
-  const ap=(await sb.rpc('ambassador_progress')).data?.[0]||{};
+  const me=state.me.id;
+  const [p,apr,aff]=await Promise.all([q(sb.from('profiles').select('*').eq('id',me).single()),sb.rpc('ambassador_progress'),sb.from('affiliations').select('*',{count:'exact',head:true}).eq('affiliate_id',me).eq('status','active')]);
+  const ap=apr.data?.[0]||{}, nAff=aff.count||0;
+  const bar=(n,t)=>`<div class="pbar" role="progressbar" aria-valuenow="${Math.min(n,t)}" aria-valuemin="0" aria-valuemax="${t}"><i style="width:${Math.min(100,Math.round(n/t*100))}%"></i></div>`;
   const ambCard=ap.active?`<a class="card" href="#/seller"><b>Mes commissions</b><br><span class="mut">Actif jusqu’au ${dt(ap.paid_until)}</span></a>`
    :ap.approved?`<div class="card"><b>Candidature ambassadeur acceptée</b><p class="mut">Activez votre statut pour 1 an.</p><button id="payamb">Payer 1 500 FCFA</button></div>`
    :`<div class="card"><b>Devenir ambassadeur</b><p class="mut">Conditions : inscrire 10 membres (parrainés avec votre numéro) et 3 fournisseurs avec abonnement payant. Puis abonnement de 1 500 FCFA par an.</p>
-   <span class="tag">${ap.members||0}/10 membres</span><span class="tag">${ap.suppliers||0}/3 fournisseurs payants</span>${ap.eligible?'<p class="mut">Conditions remplies : contactez l’équipe DropAffy pour valider votre candidature.</p>':''}</div>`;
-  app.innerHTML=`<h1>Profil</h1><p><span class="tag">Membre</span><span class="tag">Revendeur</span><span class="tag">Apporteur d’affaires</span>${ap.active?'<span class="tag s">Ambassadeur</span>':''}</p><form id="f" class="card"><label>Nom complet<input id="a" value="${esc(p.full_name)}" required></label>
-  <label>Titre professionnel<input id="b" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="c" value="${esc(p.city||'')}"></label>
-  <label>À propos<textarea id="d" rows="3">${esc(p.bio||'')}</textarea></label><p class="mut">Téléphone : ${esc(p.phone||'')} (non visible publiquement)</p>
-  <button class="full">Enregistrer</button></form><a class="card" href="#/wallet">Portefeuille</a><a class="card" href="#/contacts">Mes relations</a><a class="card" href="#/evolution">Mon évolution</a><a class="card" href="#/notifications">Notifications</a><a class="card" href="#/seller"><b>Mes fiches et produits</b><br><span class="mut">Créez des fiches fournisseurs et proposez des produits à La Centrale</span></a>${ambCard}${state.isAdmin?'<a class="card" href="#/admin">Administration</a>':''}
-  <button class="alt full" id="out">Se déconnecter</button>`;
-  document.getElementById('f').onsubmit=async e=>{e.preventDefault();
-    try{await q(sb.from('profiles').update({full_name:a.value.trim(),professional_title:b.value.trim()||null,city:c.value.trim()||null,bio:d.value.trim()||null}).eq('id',state.me.id));toast('Profil enregistré.')}catch(_){}};
-  document.getElementById('out').onclick=async()=>{await sb.auth.signOut()};
-  const pa=document.getElementById('payamb');if(pa)pa.onclick=async()=>{if(!await askConfirm('Débiter 1 500 FCFA de votre portefeuille pour 1 an d’abonnement ambassadeur ?',{ok:'Payer 1 500 FCFA'}))return;
+   <p class="mut" style="margin:8px 0 4px">${ap.members||0}/10 membres</p>${bar(ap.members||0,10)}<p class="mut" style="margin:10px 0 4px">${ap.suppliers||0}/3 fournisseurs payants</p>${bar(ap.suppliers||0,3)}${ap.eligible?'<p class="mut">Conditions remplies : contactez l’équipe DropAffy pour valider votre candidature.</p>':''}</div>`;
+  const row=(href,ic,label,sub)=>`<a class="action" href="${href}"><span class="ico">${icon(ic)}</span>${sub?`<span><b>${label}</b><br><span class="mut">${sub}</span></span>`:label}</a>`;
+  const sub=[p.professional_title,p.city].filter(Boolean).join(' · ');
+  app.innerHTML=`<div class="prof-head"><span class="avatar" aria-hidden="true">${esc((p.full_name||'?').trim().charAt(0).toUpperCase())}</span><div><h1 style="margin:0">${esc(p.full_name)}</h1><p class="mut" style="margin:2px 0 0">${esc(sub||'Complétez votre profil')}</p></div></div>
+  <p><span class="tag">Membre</span>${nAff?`<span class="tag ct-cert">Affilié · ${nAff} produit(s)</span>`:''}${ap.active?'<span class="tag s">Ambassadeur</span>':''}${state.isAdmin?'<span class="tag">Administrateur</span>':''}</p>
+  <h2 class="act-section-h">Mon argent</h2><div class="stack">${row('#/wallet','wallet','Portefeuille')}${row('#/evolution','trend','Mon évolution')}</div>
+  <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}</div>
+  <h2 class="act-section-h">Mon activité commerciale</h2><div class="stack">${row('#/seller','store','Mes fiches et produits','Créez des fiches fournisseurs et proposez des produits à La Centrale')}</div>${ambCard}
+  <h2 class="act-section-h">Compte</h2>
+  <details class="card"><summary><b>Modifier mon profil</b></summary><form id="f"><label>Nom complet<input id="pfa" value="${esc(p.full_name)}" required></label>
+  <label>Titre professionnel<input id="pfb" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="pfc" value="${esc(p.city||'')}"></label>
+  <label>À propos<textarea id="pfd" rows="3">${esc(p.bio||'')}</textarea></label><p class="mut">Téléphone : ${esc(p.phone||'')} (non visible publiquement)</p>
+  <button class="full">Enregistrer</button></form></details>
+  <div class="stack">${state.isAdmin?row('#/admin','briefcase','Administration'):''}<button class="alt full" id="pw">Changer le mot de passe</button><button class="alt full" id="out">Se déconnecter</button></div>`;
+  const g=id=>document.getElementById(id);
+  g('f').onsubmit=async e=>{e.preventDefault();const btn=g('f').querySelector('button');btn.disabled=true;btn.textContent='Enregistrement…';
+    try{await q(sb.from('profiles').update({full_name:g('pfa').value.trim(),professional_title:g('pfb').value.trim()||null,city:g('pfc').value.trim()||null,bio:g('pfd').value.trim()||null}).eq('id',me));toast('Profil enregistré.');profile()}catch(_){btn.disabled=false;btn.textContent='Enregistrer'}};
+  g('out').onclick=async()=>{if(!await askConfirm('Se déconnecter de DropAffy ?',{ok:'Se déconnecter'}))return;await sb.auth.signOut()};
+  g('pw').onclick=async()=>{const v=await askForm('Choisissez un mot de passe d’au moins 8 caractères.',[{key:'a',label:'Nouveau mot de passe',type:'password'},{key:'b',label:'Confirmer le mot de passe',type:'password'}],{title:'Changer le mot de passe',ok:'Changer'});
+    if(!v)return;if(v.a.length<8){toast('8 caractères minimum.');return}if(v.a!==v.b){toast('Les deux mots de passe sont différents.');return}
+    try{const r=await sb.auth.updateUser({password:v.a});toast(r.error?'Échec : '+r.error.message:'Mot de passe modifié.')}catch(_){toast('Connexion instable. Réessayez.')}};
+  const pa=g('payamb');if(pa)pa.onclick=async()=>{if(!await askConfirm('Débiter 1 500 FCFA de votre portefeuille pour 1 an d’abonnement ambassadeur ?',{ok:'Payer 1 500 FCFA'}))return;
     try{await q(sb.rpc('pay_ambassador_fee'));state.isAmbassador=true;toast('Statut ambassadeur activé.');profile()}catch(_){}};
 }
 
 // ===== src/pages/admin.js =====
+let adminTab='todo', adminQ='';
 async function admin(){
   const [o,s,m,l,pr,tr,wd,tf,fq]=await Promise.all([sb.from('offers').select('*').eq('status','pending'),sb.from('searches').select('*').eq('status','pending'),
-    sb.from('profiles').select('id,full_name,phone,account_status').order('created_at',{ascending:false}).limit(50),sb.from('admin_logs').select('*').order('created_at',{ascending:false}).limit(15),sb.from('properties').select('*').eq('status','pending'),sb.from('transport_requests').select('*').eq('status','pending'),sb.from('withdrawal_requests').select('*,profiles!withdrawal_requests_user_id_fkey(full_name)').eq('status','pending').order('created_at'),sb.from('tarifs').select('code,amount'),sb.rpc('finance_sales_queue')]);
+    sb.from('profiles').select('id,full_name,phone,account_status').order('created_at',{ascending:false}).limit(200),sb.from('admin_logs').select('*').order('created_at',{ascending:false}).limit(30),sb.from('properties').select('*').eq('status','pending'),sb.from('transport_requests').select('*').eq('status','pending'),sb.from('withdrawal_requests').select('*,profiles!withdrawal_requests_user_id_fkey(full_name)').eq('status','pending').order('created_at'),sb.from('tarifs').select('code,amount'),sb.rpc('finance_sales_queue')]);
   const FQ=fq.data||{};
-  const sec=(t,a,f)=>`<h2>${t} (${(a||[]).length})</h2>`+((a||[]).map(f).join('')||'<p class="card mut">Rien à traiter.</p>');
   const TF=Object.fromEntries((tf.data||[]).map(t=>[t.code,t.amount]));
   const P=[...(o.data||[]).map(x=>({...x,k:'offer'})),...(s.data||[]).map(x=>({...x,k:'search'})),...(pr.data||[]).map(x=>({...x,k:'property'})),...(tr.data||[]).map(x=>({...x,k:'transport'}))];
-  app.innerHTML=`<a href="#/profile">← Profil</a><h1>Administration</h1><a class="card" href="#/admin/centrale"><b>La Centrale</b><br><span class="mut">Fournisseurs, produits et demandes des membres</span></a><a class="card" href="#/admin/finance"><b>Pilotage financier</b><br><span class="mut">Commissions dues, charges, réserve</span></a><h2>À valider (${P.length})</h2>
-  ${P.map(x=>`<div class="card"><span class="tag${x.k==='search'?' s':''}">${{offer:'Offre',search:'Recherche',property:'Immobilier',transport:'Transport'}[x.k]}</span><b>${esc(x.title)}</b><p class="mut">${esc(x.description)}</p>${x.k==='search'?`<p class="mut">La Centrale : ${x.centrale_matches||0} produit(s) correspondant(s) · contact à ${fcfa((x.centrale_matches||0)>=3?TF.communaute_need_centrale_contact:TF.communaute_contact)}</p>`:x.k==='offer'?`<p class="mut">Contact à ${fcfa(TF.communaute_contact)}, ou ${fcfa(TF.communaute_offer_in_centrale_contact)} si l’offre est déjà dans La Centrale</p>`:''}
-   <button data-m="approved" data-k="${x.k}" data-i="${x.id}">Valider</button><button class="bad" data-m="rejected" data-k="${x.k}" data-i="${x.id}">Refuser</button></div>`).join('')||'<p class="card mut">Rien en attente.</p>'}
-  <h2>Retraits à traiter (${(wd.data||[]).length})</h2>${(wd.data||[]).map(x=>`<div class="card"><b>${new Intl.NumberFormat('fr-FR').format(x.amount)} FCFA</b> <span class="tag">${x.method==='orange_money'?'Orange Money':'Moov Money'}</span><br><span class="mut">${esc(x.profiles?.full_name)} · ${esc(x.phone)} · ${esc(x.reference)}</span><br>
-   <button data-w="paid" data-i="${x.id}">Marquer payé</button><button class="bad" data-w="rejected" data-i="${x.id}">Refuser</button></div>`).join('')||'<p class="card mut">Aucun retrait en attente.</p>'}
-  ${sec('Paiements clients à enregistrer',FQ.to_pay,x=>`<div class="card"><b>${esc(x.title)}</b> × ${x.quantity}<br><span class="mut">${fcfa(x.amount)} · ${esc(x.customer)} · ${dt(x.created_at)}</span><br><button data-pay="${x.id}" data-amt="${x.amount}">Enregistrer le paiement</button></div>`)}
-  ${sec('Ventes à valider (après l’ambassadeur)',FQ.to_validate,x=>`<div class="card"><b>${esc(x.title)}</b><br><span class="mut">${fcfa(x.amount)} dont ${fcfa(x.commission)} de commissions · ${esc(x.customer)}</span><br><button data-sv="1" data-i="${x.id}">Valider et libérer</button><button class="bad" data-sv="0" data-i="${x.id}">Refuser</button></div>`)}
-  ${sec('Versements fournisseurs à effectuer',FQ.payouts,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="mut">${esc(x.supplier||'Fournisseur')} · ${dt(x.created_at)}</span><br><button data-po="${x.id}">Marquer payé</button></div>`)}
-  ${sec('Remboursements clients à effectuer',FQ.refunds,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="mut">${esc(x.title)} · ${esc(x.customer)} · ${esc(x.reason||'')}</span><br><button data-rf="${x.id}">Marquer remboursé</button></div>`)}
-  <h2>Membres</h2>${(m.data||[]).map(x=>`<div class="card"><b>${esc(x.full_name)}</b> <span class="mut">${esc(x.phone||'')} · ${esc(x.account_status)}</span><br>
-   <button class="alt" data-cr="${x.id}">Créditer</button><button class="alt" data-amb="${x.id}">Rendre ambassadeur</button><button class="alt" data-su="${x.id}" data-s="${x.account_status==='active'?'suspended':'active'}">${x.account_status==='active'?'Suspendre':'Réactiver'}</button></div>`).join('')}
-  <h2>Journal</h2>${(l.data||[]).map(x=>`<div class="card mut">${dt(x.created_at)} · ${esc(x.action)}</div>`).join('')}`;
-  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=async()=>{let why=null;
-    if(b.dataset.m==='rejected'){why=await askText('Motif du refus ?',{ok:'Refuser',danger:true});if(!why)return}
-    const inC=b.dataset.m==='approved'&&b.dataset.k==='offer'&&await askConfirm('Cette offre est-elle déjà présente dans La Centrale ?',{ok:'Oui, déjà présente',cancel:'Non'});
+  const byId=a=>Object.fromEntries((a||[]).map(x=>[x.id,x]));
+  const WD=byId(wd.data),PAY=byId(FQ.to_pay),VAL=byId(FQ.to_validate),PO=byId(FQ.payouts),RF=byId(FQ.refunds),MB=byId(m.data);
+  const PUB=Object.fromEntries(P.map(x=>[x.k+':'+x.id,x]));
+  const ids=[...new Set((l.data||[]).map(x=>x.admin_id).filter(Boolean))];
+  const nm=ids.length?Object.fromEntries((((await sb.from('profiles').select('id,full_name').in('id',ids)).data)||[]).map(x=>[x.id,x.full_name])):{};
+  const nTodo=P.length+(FQ.to_validate||[]).length, nMoney=(wd.data||[]).length+(FQ.to_pay||[]).length+(FQ.payouts||[]).length+(FQ.refunds||[]).length;
+  const sec=(t,a,f)=>`<h2>${t} (${(a||[]).length})</h2>`+((a||[]).map(f).join('')||'<p class="card mut">Rien à traiter.</p>');
+  const memberList=()=>{const t=adminQ.trim().toLowerCase(),tn=t.replace(/\s/g,'');
+    const L=(m.data||[]).filter(x=>!t||(x.full_name||'').toLowerCase().includes(t)||(x.phone||'').replace(/\s/g,'').includes(tn));
+    return `<p class="mut">${L.length} membre(s)${(m.data||[]).length>=200?' · limité aux 200 derniers inscrits':''}</p>`+(L.map(x=>`<div class="card"><div class="row"><b>${esc(x.full_name)}</b><span class="act-status ${x.account_status==='active'?'fulfilled':'rejected'}">${x.account_status==='active'?'Actif':esc(x.account_status)}</span></div><span class="mut">${esc(x.phone||'')}</span><br>
+   <button class="alt" data-cr="${x.id}">Créditer</button><button class="alt" data-amb="${x.id}">Rendre ambassadeur</button><button class="alt" data-su="${x.id}" data-s="${x.account_status==='active'?'suspended':'active'}">${x.account_status==='active'?'Suspendre':'Réactiver'}</button></div>`).join('')||'<p class="card mut">Aucun membre trouvé.</p>');};
+  const logItem=x=>{const d=x.details&&typeof x.details==='object'?Object.entries(x.details).filter(([,v])=>['string','number','boolean'].includes(typeof v)).slice(0,3).map(([k,v])=>`${esc(k)} : ${esc(v)}`).join(' · '):'';
+    return `<div class="card"><b>${esc(String(x.action||'').replace(/_/g,' '))}</b><br><span class="mut">${dt(x.created_at)}${nm[x.admin_id]?' · '+esc(nm[x.admin_id]):''}${x.target_type?' · '+esc(x.target_type):''}</span>${d?`<br><span class="mut">${d}</span>`:''}</div>`;};
+  const body={
+    todo:()=>sec('Publications à valider',P,x=>`<div class="card"><span class="tag${x.k==='search'?' s':''}">${{offer:'Offre',search:'Recherche',property:'Immobilier',transport:'Transport'}[x.k]}</span><b>${esc(x.title)}</b><p class="mut">${esc(x.description)}</p>${x.k==='search'?`<p class="mut">La Centrale : ${x.centrale_matches||0} produit(s) correspondant(s) · contact à ${fcfa((x.centrale_matches||0)>=3?TF.communaute_need_centrale_contact:TF.communaute_contact)}</p>`:x.k==='offer'?`<p class="mut">Contact à ${fcfa(TF.communaute_contact)}, ou ${fcfa(TF.communaute_offer_in_centrale_contact)} si l’offre est déjà dans La Centrale</p>`:''}
+   <button data-m="approved" data-k="${x.k}" data-i="${x.id}">Valider</button><button class="bad" data-m="rejected" data-k="${x.k}" data-i="${x.id}">Refuser</button></div>`)
+     +sec('Ventes à valider (après l’ambassadeur)',FQ.to_validate,x=>`<div class="card"><b>${esc(x.title)}</b><br><span class="mut">${fcfa(x.amount)} dont ${fcfa(x.commission)} de commissions · ${esc(x.customer)}</span><br><button data-sv="1" data-i="${x.id}">Valider et libérer</button><button class="bad" data-sv="0" data-i="${x.id}">Refuser</button></div>`),
+    money:()=>sec('Retraits à traiter',wd.data,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="tag">${x.method==='orange_money'?'Orange Money':'Moov Money'}</span><br><span class="mut">${esc(x.profiles?.full_name)} · ${esc(x.phone)} · ${esc(x.reference)}</span><br>
+   <button data-w="paid" data-i="${x.id}">Marquer payé</button><button class="bad" data-w="rejected" data-i="${x.id}">Refuser</button></div>`)
+     +sec('Paiements clients à enregistrer',FQ.to_pay,x=>`<div class="card"><b>${esc(x.title)}</b> × ${x.quantity}<br><span class="mut">${fcfa(x.amount)} · ${esc(x.customer)} · ${dt(x.created_at)}</span><br><button data-pay="${x.id}" data-amt="${x.amount}">Enregistrer le paiement</button></div>`)
+     +sec('Versements fournisseurs à effectuer',FQ.payouts,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="mut">${esc(x.supplier||'Fournisseur')} · ${dt(x.created_at)}</span><br><button data-po="${x.id}">Marquer payé</button></div>`)
+     +sec('Remboursements clients à effectuer',FQ.refunds,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="mut">${esc(x.title)} · ${esc(x.customer)} · ${esc(x.reason||'')}</span><br><button data-rf="${x.id}">Marquer remboursé</button></div>`),
+    members:()=>`<input id="mq" type="search" placeholder="Rechercher un membre (nom ou téléphone)" value="${esc(adminQ)}" aria-label="Rechercher un membre"><div id="mlist">${memberList()}</div>`,
+    log:()=>`<h2>Journal (${(l.data||[]).length})</h2>`+((l.data||[]).map(logItem).join('')||'<p class="card mut">Journal vide.</p>')
+  };
+  const draw=()=>{
+    const tabs=[['todo','À valider',nTodo],['money','Argent',nMoney],['members','Membres',0],['log','Journal',0]];
+    app.innerHTML=`<a href="#/profile">← Profil</a><h1>Administration</h1>
+    <div class="grid" style="margin-bottom:12px"><a class="card" href="#/admin/centrale"><b>La Centrale</b><br><span class="tag s">Bientôt</span></a><a class="card" href="#/admin/finance"><b>Pilotage financier</b><br><span class="mut">Commissions, charges, réserve</span></a></div>
+    <div class="act-subtabs">${tabs.map(([k,t,n])=>`<button class="${adminTab===k?'':'alt'}" data-t="${k}">${t}${n?` (${n})`:''}</button>`).join('')}</div>${body[adminTab]()}`;
+    wire();
+  };
+  const wire=()=>{
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.t;draw()});
+  const mq=document.getElementById('mq');if(mq)mq.oninput=()=>{adminQ=mq.value;document.getElementById('mlist').innerHTML=memberList();wire()};
+  app.querySelectorAll('[data-m]').forEach(b=>b.onclick=async()=>{let why=null;const x=PUB[b.dataset.k+':'+b.dataset.i]||{};
+    if(b.dataset.m==='rejected'){why=await askText(`Motif du refus de « ${x.title||'cette publication'} » ?`,{ok:'Refuser',danger:true});if(!why)return}
+    const inC=b.dataset.m==='approved'&&b.dataset.k==='offer'&&await askConfirm(`« ${x.title||'Cette offre'} » est-elle déjà présente dans La Centrale ?`,{ok:'Oui, déjà présente',cancel:'Non'});
     try{await q(sb.rpc('admin_moderate_publication',{p_type:b.dataset.k,p_id:b.dataset.i,p_decision:b.dataset.m,p_reason:why,p_in_centrale:inC}));admin()}catch(_){}});
-  app.querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{if(!await askConfirm('Confirmer la réception de '+fcfa(Number(b.dataset.amt))+' ?'))return;const ref=await askText('Référence du paiement Mobile Money ?');if(!ref)return;
+  app.querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{const x=PAY[b.dataset.pay]||{};
+    const ref=await askText(`Référence du paiement Mobile Money de ${fcfa(Number(b.dataset.amt))} reçu de ${x.customer||'ce client'} (« ${x.title||'vente'} ») ?`,{title:'Enregistrer le paiement',ok:'Enregistrer'});if(!ref)return;
     try{await q(sb.rpc('record_sale_payment',{p_sale_id:b.dataset.pay,p_amount:Number(b.dataset.amt),p_reference:ref}));toast('Paiement enregistré.');admin()}catch(_){}});
-  app.querySelectorAll('[data-sv]').forEach(b=>b.onclick=async()=>{const ok=b.dataset.sv==='1';let note=null;
-    if(!ok){note=await askText('Motif du refus ?',{ok:'Refuser',danger:true});if(!note)return}else if(!await askConfirm('Valider la vente et libérer les commissions ?'))return;
+  app.querySelectorAll('[data-sv]').forEach(b=>b.onclick=async()=>{const ok=b.dataset.sv==='1',x=VAL[b.dataset.i]||{};let note=null;
+    if(!ok){note=await askText(`Motif du refus de la vente « ${x.title||''} » (${fcfa(x.amount)}) ?`,{ok:'Refuser',danger:true});if(!note)return}
+    else if(!await askConfirm(`Valider la vente « ${x.title||''} » de ${fcfa(x.amount)} pour ${x.customer||'ce client'} ? ${fcfa(x.commission)} de commissions seront libérées.`,{title:'Valider la vente',ok:'Valider et libérer'}))return;
     try{await q(sb.rpc('validate_sale',{p_id:b.dataset.i,p_ok:ok,p_note:note}));toast(ok?'Vente validée.':'Vente refusée.');admin()}catch(_){}});
-  app.querySelectorAll('[data-po]').forEach(b=>b.onclick=async()=>{const ref=await askText('Référence du transfert au fournisseur ?');if(!ref)return;
+  app.querySelectorAll('[data-po]').forEach(b=>b.onclick=async()=>{const x=PO[b.dataset.po]||{};
+    const ref=await askText(`Référence du transfert de ${fcfa(x.amount)} à ${x.supplier||'ce fournisseur'} ?`,{title:'Versement fournisseur',ok:'Enregistrer'});if(!ref)return;
     try{await q(sb.rpc('pay_supplier_payout',{p_id:b.dataset.po,p_reference:ref}));toast('Versement enregistré.');admin()}catch(_){}});
-  app.querySelectorAll('[data-rf]').forEach(b=>b.onclick=async()=>{const ref=await askText('Référence du remboursement ?');if(!ref)return;
+  app.querySelectorAll('[data-rf]').forEach(b=>b.onclick=async()=>{const x=RF[b.dataset.rf]||{};
+    const ref=await askText(`Référence du remboursement de ${fcfa(x.amount)} à ${x.customer||'ce client'} (« ${x.title||'vente'} ») ?`,{title:'Remboursement client',ok:'Enregistrer'});if(!ref)return;
     try{await q(sb.rpc('refund_sale',{p_sale_id:b.dataset.rf,p_reference:ref}));toast('Remboursement enregistré.');admin()}catch(_){}});
-  app.querySelectorAll('[data-cr]').forEach(b=>b.onclick=async()=>{const a=parseInt(await askText('Montant en FCFA ?',{inputmode:'numeric'}),10),ref=await askText('Référence du paiement reçu ?');if(!a||!ref)return;
-    try{await q(sb.rpc('admin_credit_wallet',{p_user_id:b.dataset.cr,p_amount:a,p_reference:ref}));toast('Portefeuille crédité.');admin()}catch(_){}});
-  app.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{let note=null;
-    if(b.dataset.w==='rejected'){note=await askText('Motif du refus ?',{ok:'Refuser',danger:true});if(!note)return}else if(!await askConfirm('Confirmez-vous avoir envoyé cet argent par Mobile Money ?'))return;
+  app.querySelectorAll('[data-cr]').forEach(b=>b.onclick=async()=>{const x=MB[b.dataset.cr]||{};
+    const v=await askForm(`Membre : ${x.full_name||''}${x.phone?' · '+x.phone:''}`,[{key:'amount',label:'Montant en FCFA',inputmode:'numeric'},{key:'ref',label:'Référence du paiement reçu'}],{title:'Créditer le portefeuille',ok:'Créditer'});
+    if(!v)return;const a=parseInt(v.amount.replace(/\s/g,''),10);if(!a||a<=0){toast('Montant invalide.');return}
+    try{await q(sb.rpc('admin_credit_wallet',{p_user_id:b.dataset.cr,p_amount:a,p_reference:v.ref}));toast(fcfa(a)+' crédités à '+(x.full_name||'ce membre')+'.');admin()}catch(_){}});
+  app.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{const x=WD[b.dataset.i]||{},who=x.profiles?.full_name||'ce membre',how=x.method==='orange_money'?'Orange Money':'Moov Money';let note=null;
+    if(b.dataset.w==='rejected'){note=await askText(`Motif du refus du retrait de ${fcfa(x.amount)} demandé par ${who} ?`,{ok:'Refuser',danger:true});if(!note)return}
+    else if(!await askConfirm(`Avez-vous envoyé ${fcfa(x.amount)} par ${how} au ${x.phone||'numéro indiqué'} (${who}) ?`,{title:'Confirmer le retrait',ok:'Oui, envoyé'}))return;
     try{await q(sb.rpc('admin_process_withdrawal',{p_id:b.dataset.i,p_decision:b.dataset.w,p_note:note}));admin()}catch(_){}});
-  app.querySelectorAll('[data-amb]').forEach(b=>b.onclick=async()=>{const g=(await sb.rpc('ambassador_progress',{p_user:b.dataset.amb})).data?.[0]||{};
-    if(!await askConfirm('Membres parrainés : '+(g.members||0)+'/10 · Fournisseurs payants : '+(g.suppliers||0)+'/3. Accepter la candidature ?'))return;
+  app.querySelectorAll('[data-amb]').forEach(b=>b.onclick=async()=>{const x=MB[b.dataset.amb]||{};const g=(await sb.rpc('ambassador_progress',{p_user:b.dataset.amb})).data?.[0]||{};
+    if(!await askConfirm((x.full_name||'Ce membre')+' — membres parrainés : '+(g.members||0)+'/10 · fournisseurs payants : '+(g.suppliers||0)+'/3. Accepter la candidature ?',{title:'Candidature ambassadeur',ok:'Accepter'}))return;
     try{await q(sb.rpc('admin_approve_ambassador',{p_user_id:b.dataset.amb}));toast('Candidature acceptée : le membre doit payer 1 500 FCFA pour activer son statut.')}catch(_){}});
-  app.querySelectorAll('[data-su]').forEach(b=>b.onclick=async()=>{const why=await askText('Motif ?');if(!why)return;
+  app.querySelectorAll('[data-su]').forEach(b=>b.onclick=async()=>{const x=MB[b.dataset.su]||{},sus=b.dataset.s==='suspended';
+    const why=await askText(`${sus?'Motif de la suspension':'Motif de la réactivation'} de ${x.full_name||'ce membre'} ?`,{ok:sus?'Suspendre':'Réactiver',danger:sus});if(!why)return;
     try{await q(sb.rpc('admin_set_account_status',{p_user_id:b.dataset.su,p_new_status:b.dataset.s,p_reason:why}));admin()}catch(_){}});
+  };
+  draw();
 }
 
 // ===== src/pages/soon.js =====
