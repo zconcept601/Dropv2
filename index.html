@@ -966,8 +966,8 @@ async function admin(){
   const body={
     todo:()=>sec('Publications à valider',P,x=>`<div class="card"><span class="tag${x.k==='search'?' s':''}">${{offer:'Offre',search:'Recherche',property:'Immobilier',transport:'Transport'}[x.k]}</span><b>${esc(x.title)}</b><p class="mut">${esc(x.description)}</p>${x.k==='search'?`<p class="mut">La Centrale : ${x.centrale_matches||0} produit(s) correspondant(s) · contact à ${fcfa((x.centrale_matches||0)>=3?TF.communaute_need_centrale_contact:TF.communaute_contact)}</p>`:x.k==='offer'?`<p class="mut">Contact à ${fcfa(TF.communaute_contact)}, ou ${fcfa(TF.communaute_offer_in_centrale_contact)} si l’offre est déjà dans La Centrale</p>`:''}
    <button data-m="approved" data-k="${x.k}" data-i="${x.id}">Valider</button><button class="bad" data-m="rejected" data-k="${x.k}" data-i="${x.id}">Refuser</button></div>`)
-     +sec('Ventes à valider (après l’ambassadeur)',FQ.to_validate,x=>`<div class="card"><b>${esc(x.title)}</b><br><span class="mut">${fcfa(x.amount)} dont ${fcfa(x.commission)} de commissions · ${esc(x.customer)}</span><br><button data-sv="1" data-i="${x.id}">Valider et libérer</button><button class="bad" data-sv="0" data-i="${x.id}">Refuser</button></div>`),
-    money:()=>sec('Retraits à traiter',wd.data,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="tag">${x.method==='orange_money'?'Orange Money':'Moov Money'}</span><br><span class="mut">${esc(x.profiles?.full_name)} · ${esc(x.phone)} · ${esc(x.reference)}</span><br>
+     +sec('Ventes à valider par l’administration',FQ.to_validate,x=>`<div class="card"><b>${esc(x.title)}</b><br><span class="mut">${fcfa(x.amount)} dont ${fcfa(x.commission)} de commissions · ${esc(x.customer)}</span><br><button data-sv="1" data-i="${x.id}">Valider et libérer</button><button class="bad" data-sv="0" data-i="${x.id}">Refuser</button></div>`),
+    money:()=>sec('Retraits à traiter',wd.data,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="tag">${x.method==='orange_money'?'Orange Money':'Moov Money'}</span><br><span class="mut">${esc(x.profiles?.full_name)} · ${esc(x.phone)} · Réf. demande : ${esc(x.reference)}</span><br>
    <button data-w="paid" data-i="${x.id}">Marquer payé</button><button class="bad" data-w="rejected" data-i="${x.id}">Refuser</button></div>`)
      +sec('Paiements clients à enregistrer',FQ.to_pay,x=>`<div class="card"><b>${esc(x.title)}</b> × ${x.quantity}<br><span class="mut">${fcfa(x.amount)} · ${esc(x.customer)} · ${dt(x.created_at)}</span><br><button data-pay="${x.id}" data-amt="${x.amount}">Enregistrer le paiement</button></div>`)
      +sec('Versements fournisseurs à effectuer',FQ.payouts,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="mut">${esc(x.supplier||'Fournisseur')} · ${dt(x.created_at)}</span><br><button data-po="${x.id}">Marquer payé</button></div>`)
@@ -1007,9 +1007,14 @@ async function admin(){
     if(!v)return;const a=parseInt(v.amount.replace(/\s/g,''),10);if(!a||a<=0){toast('Montant invalide.');return}
     try{await q(sb.rpc('admin_credit_wallet',{p_user_id:b.dataset.cr,p_amount:a,p_reference:v.ref}));toast(fcfa(a)+' crédités à '+(x.full_name||'ce membre')+'.');admin()}catch(_){}});
   app.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{const x=WD[b.dataset.i]||{},who=x.profiles?.full_name||'ce membre',how=x.method==='orange_money'?'Orange Money':'Moov Money';let note=null;
+    let paymentRef=null;
     if(b.dataset.w==='rejected'){note=await askText(`Motif du refus du retrait de ${fcfa(x.amount)} demandé par ${who} ?`,{ok:'Refuser',danger:true});if(!note)return}
-    else if(!await askConfirm(`Avez-vous envoyé ${fcfa(x.amount)} par ${how} au ${x.phone||'numéro indiqué'} (${who}) ?`,{title:'Confirmer le retrait',ok:'Oui, envoyé'}))return;
-    try{await q(sb.rpc('admin_process_withdrawal',{p_id:b.dataset.i,p_decision:b.dataset.w,p_note:note}));admin()}catch(_){}});
+    else {
+      paymentRef=await askText(`Saisissez la référence du transfert ${how} de ${fcfa(x.amount)} envoyé au ${x.phone||'numéro indiqué'} (${who}).`,{title:'Référence du paiement',ok:'Continuer'});
+      if(!paymentRef)return;
+      if(!await askConfirm(`Confirmez-vous avoir réellement envoyé ${fcfa(x.amount)} par ${how} au ${x.phone||'numéro indiqué'} (${who}) avec la référence ${paymentRef} ?`,{title:'Confirmer le retrait',ok:'Oui, transfert effectué'}))return;
+    }
+    try{await q(sb.rpc('admin_process_withdrawal',{p_id:b.dataset.i,p_decision:b.dataset.w,p_note:note,p_payment_reference:paymentRef}));toast(b.dataset.w==='paid'?'Retrait payé et référence enregistrée.':'Demande de retrait refusée.');admin()}catch(_){} });
   app.querySelectorAll('[data-amb]').forEach(b=>b.onclick=async()=>{const x=MB[b.dataset.amb]||{};const g=(await sb.rpc('ambassador_progress',{p_user:b.dataset.amb})).data?.[0]||{};
     if(!await askConfirm((x.full_name||'Ce membre')+' — membres parrainés : '+(g.members||0)+'/10 · fournisseurs payants : '+(g.suppliers||0)+'/3. Accepter la candidature ?',{title:'Candidature ambassadeur',ok:'Accepter'}))return;
     try{await q(sb.rpc('admin_approve_ambassador',{p_user_id:b.dataset.amb}));toast('Candidature acceptée : le membre doit payer 1 500 FCFA pour activer son statut.')}catch(_){}});
