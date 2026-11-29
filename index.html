@@ -174,6 +174,13 @@ nav a.x{display:none}
 .top{max-width:600px;margin:0 auto;padding:14px 16px 0;display:flex;align-items:center;gap:10px;font-size:1.15rem;letter-spacing:-.02em}
 .mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:1.1rem;background:linear-gradient(135deg,#1738C9,#6D8BFF);box-shadow:0 6px 14px rgba(36,85,244,.35)}
 @media(min-width:900px){.top{max-width:860px}}
+.dlg{position:relative}
+.dlg .dlg-x{position:absolute;top:10px;right:10px;width:36px;height:36px;margin:0;padding:0;border-radius:50%;background:var(--tint);color:var(--ink);box-shadow:none;font-size:1.3rem;line-height:1}
+.dlg.has-x b{padding-right:40px}
+.ct-partner{border:0;color:#fff;background:linear-gradient(135deg,#1738C9,#2455F4 55%,#6D8BFF);box-shadow:0 14px 30px rgba(36,85,244,.35)}
+.ct-partner .tag{background:#ffffff2e;color:#fff;margin:0 0 8px}
+.ct-partner p{margin:0 0 12px;color:#fff;opacity:.92;font-size:.95rem}
+.ct-partner button{margin:0;background:#fff;color:#1738C9;box-shadow:none}
 </style>
 </head>
 <body>
@@ -237,7 +244,9 @@ function askDialog(o) {
     ov.innerHTML = '<form class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgM"><b id="dlgT"></b><p id="dlgM"></p><div class="dlg-btns"><button type="button" class="alt"></button><button type="submit"></button></div></form>';
     const f = ov.firstChild;
     f.querySelector('#dlgT').textContent = o.title; f.querySelector('#dlgM').textContent = o.message;
-    const [bc, bo] = f.querySelectorAll('button'); bc.textContent = o.cancel; bo.textContent = o.ok; if (o.danger) bo.className = 'bad';
+    const [bc, bo] = f.querySelectorAll('.dlg-btns button'); bc.textContent = o.cancel; bo.textContent = o.ok; if (o.danger) bo.className = 'bad';
+    let bx = null;
+    if (o.closable) { bx = document.createElement('button'); bx.type = 'button'; bx.className = 'dlg-x'; bx.setAttribute('aria-label', 'Fermer'); bx.textContent = '×'; f.classList.add('has-x'); f.appendChild(bx); }
     let inp = null;
     if (o.input) {
       inp = document.createElement('input'); inp.setAttribute('aria-labelledby', 'dlgM'); inp.autocomplete = 'off'; inp.required = true;
@@ -256,6 +265,7 @@ function askDialog(o) {
     const done = v => { document.removeEventListener('keydown', onKey, true); ov.remove(); try { prev && prev.focus && prev.focus(); } catch (_) {} resolve(v); };
     f.onsubmit = e => { e.preventDefault(); if (inp) { const v = inp.value.trim(); if (!v) { inp.focus(); return; } done(v); } else done(true); };
     bc.onclick = () => done(none());
+    if (bx) bx.onclick = () => done(none());
     ov.addEventListener('click', e => { if (e.target === ov) done(none()); });
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(ov);
@@ -1088,7 +1098,7 @@ async function centraleProduct(id) {
         <p class="mut" style="margin-top:10px">Fournisseur : <b>${esc(p.sup)}</b>${p.city ? ' · ' + esc(p.city) : ''}</p></div>
       <div id="ctact"></div>
       <div id="ctrev"></div>
-      <div class="ct-bar" id="ctbar" hidden><button class="alt" id="ctbShare">Partager</button><button id="ctbOrder">Commander</button></div>
+      <div class="ct-bar" id="ctbar" hidden><button class="alt" id="ctbPartner" hidden>Devenez partenaire</button><button id="ctbOrder">Commander</button></div>
       <div style="height:72px" aria-hidden="true"></div>
       ${DEMO_MODE ? '<div class="ct-prev"><b>Aperçu démo des états</b><div class="mut">Contact</div><div class="ct-cats" id="pc"></div></div>' : ''}`;
     const act = document.getElementById('ctact');
@@ -1098,11 +1108,11 @@ async function centraleProduct(id) {
       if (io) io.disconnect(); seen.clear();
       if (!('IntersectionObserver' in window)) { bar.hidden = true; return; }
       io = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? seen.add(e.target.id) : seen.delete(e.target.id)); syncBar(); });
-      ['ctpromo', 'saleForm'].forEach(i => { const el = document.getElementById(i); if (el) io.observe(el); });
+      ['ctpartner', 'saleForm'].forEach(i => { const el = document.getElementById(i); if (el) io.observe(el); });
     }
     act.addEventListener('focusin', e => { if (e.target.matches('input,textarea,select')) { typing = true; syncBar(); } });
     act.addEventListener('focusout', () => { typing = false; syncBar(); });
-    document.getElementById('ctbShare').onclick = () => { const b = document.getElementById('ctpromo'); if (b) b.click(); };
+    document.getElementById('ctbPartner').onclick = () => { const b = document.getElementById('ctaff'); if (b) b.click(); };
     document.getElementById('ctbOrder').onclick = () => {
       const f = document.getElementById('saleForm'); if (!f) return;
       f.scrollIntoView({behavior:'smooth', block:'center'});
@@ -1112,35 +1122,21 @@ async function centraleProduct(id) {
       const contact = st.c === 'paid'
         ? `<div class="card"><span class="tag ct-cert">Contact réglé</span><p class="mut" style="margin:6px 0 10px">Coordonnées de ${esc(p.sup)}.</p>${(st.wa || DEMO_MODE) ? `<a class="btn full" href="https://wa.me/${st.wa || DEMO_WA}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ''}${st.ph ? `<a class="btn alt full" href="tel:${esc(st.ph)}">Appeler ${esc(st.ph)}</a>` : ''}</div>`
         : `<button class="alt full" id="ctc">Contacter le fournisseur · 100 FCFA</button>`;
-      act.innerHTML = `${st.aff === 'active' ? '<div class="card"><span class="tag ct-cert">Affilié</span><p class="mut" style="margin:6px 0 0">Votre commission est de 85 % sur ce produit.</p></div>'
-          : st.aff === 'pending' ? '<div class="card"><span class="tag s">Demande en attente</span><p class="mut" style="margin:6px 0 0">Le propriétaire du produit doit l’accepter.</p></div>'
-          : '<button class="alt full" id="ctaff">Demander l’affiliation (commission à 85 %)</button>'}
-        <button class="full" id="ctpromo">Partager ce produit</button>
+      act.innerHTML = `${st.aff === 'active' ? '<div class="card"><span class="tag ct-cert">Affilié</span></div>'
+          : st.aff === 'pending' ? '<div class="card"><span class="tag s">Demande en attente</span></div>'
+          : '<div class="card ct-partner" id="ctpartner"><span class="tag">★ Commission plus élevée</span><p>Devenez affilié à ce produit et gagnez davantage sur chaque vente.</p><button class="full" id="ctaff">Devenez partenaire (commission plus élevée)</button></div>'}
         <form id="saleForm" class="card">
         <b>Commander pour un client</b>
-        <p class="ct-com" id="saleGain"></p>
         <label>Nom du client<input id="saleCustomer" minlength="2" required></label>
         <label>Téléphone du client<input id="salePhone" type="tel" required></label>
         <label>Quantité<input id="saleQuantity" type="number" min="1" max="1000" value="1" required></label>
         <button class="full" type="submit">Commander</button></form>
         ${p.supId ? `<a class="btn alt full" href="#/centrale/f/${encodeURIComponent(p.supId)}">Découvrir les offres de ce fournisseur</a>` : ''}
         ${contact}`;
+      document.getElementById('ctbPartner').hidden = st.aff !== 'none';
       watchBar();
-      const gainEl = document.getElementById('saleGain'), qtyEl = document.getElementById('saleQuantity');
-      const updGain = () => {
-        const n = Math.max(1, Math.min(1000, Number(qtyEl.value) || 1));
-        gainEl.textContent = `Votre commission pour ${n} unité(s) : ${fcfa(ctGain({commission:p.commission * n}, st.rate))} (${Math.round(st.rate * 100)} %)` + (st.rate < 0.85 ? ' · plus élevée si vous êtes affilié à ce produit' : '');
-      };
-      qtyEl.oninput = updGain; updGain();
-      document.getElementById('ctpromo').onclick = async () => {
-        const url = location.origin + location.pathname + '#/centrale/p/' + encodeURIComponent(id);
-        const text = `${p.title} · ${fcfa(p.price)} — à découvrir sur DropAffy`;
-        try { if (navigator.share) { await navigator.share({title:p.title, text, url}); return; } }
-        catch (e) { if (e && e.name === 'AbortError') return; }
-        window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + url), '_blank', 'noopener');
-      };
       const ca = document.getElementById('ctaff');
-      if (ca) ca.onclick = async () => { if (!await askConfirm('Demander l’affiliation à ce produit ? Si elle est acceptée, vous vous engagez pour 30 jours.', {ok:'Demander l’affiliation'})) return;
+      if (ca) ca.onclick = async () => { if (!await askConfirm('Demander l’affiliation à ce produit ?\nSi elle est acceptée, vous vous engagez pour 30 jours.\nLa demande d’affiliation peut prendre 48 h.', {title:'Devenez partenaire', ok:'Confirmer', closable:true})) return;
         try { await q(sb.rpc('request_affiliation', {p_product_id:id})); st.aff = 'pending'; toast('Demande envoyée.'); drawAct(); } catch (_) {} };
       document.getElementById('saleForm').onsubmit = async e => { e.preventDefault();
         const customerName = document.getElementById('saleCustomer').value.trim();
