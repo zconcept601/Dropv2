@@ -351,7 +351,114 @@ function comingSoon(title, back = '#/') {
 function product(id) { return centraleProduct(id); }
 function immobilier() { comingSoon('Immobilier', '#/opportunities'); }
 function transport() { comingSoon('Transport', '#/opportunities'); }
-function seller() { comingSoon('Mes fiches et produits', '#/profile'); }
+async function seller(supplierId) {
+  if (!state.isAmbassador && !state.isAdmin) {
+    app.innerHTML = '<a href="#/profile">← Profil</a><div class="card"><b>Accès réservé aux ambassadeurs</b><p class="mut">La gestion des fournisseurs est réservée aux ambassadeurs actifs.</p></div>';
+    return;
+  }
+  const me = state.me.id;
+  const statusLabel = v => ({pending:'En attente de validation',approved:'Approuvé',rejected:'Refusé',active:'Actif',draft:'Brouillon'}[v] || v || '—');
+  if (!supplierId) {
+    const links = await q(sb.from('supplier_ambassadors').select('supplier_id,suppliers(id,display_name,category,city,approval_status,active,review_note)').eq('ambassador_id',me).order('created_at',{ascending:false}));
+    const suppliers = (links || []).map(x=>x.suppliers).filter(Boolean);
+    const ids = suppliers.map(x=>x.id);
+    let priv = {}, counts = {}, subs = {};
+    if (ids.length) {
+      const [pr, ps, ss] = await Promise.all([
+        q(sb.from('supplier_private').select('supplier_id,real_name,phone,whatsapp,physical_address,notes').in('supplier_id',ids)),
+        q(sb.from('products').select('id,supplier_id,status').in('supplier_id',ids)),
+        q(sb.from('supplier_subscriptions').select('supplier_id,expires_at,included_offers').in('supplier_id',ids).order('expires_at',{ascending:false}))
+      ]);
+      (pr||[]).forEach(x=>priv[x.supplier_id]=x);
+      (ps||[]).forEach(x=>{counts[x.supplier_id] ||= {total:0,active:0,pending:0};counts[x.supplier_id].total++;if(x.status==='active')counts[x.supplier_id].active++;if(x.status==='pending')counts[x.supplier_id].pending++;});
+      (ss||[]).forEach(x=>{if(!subs[x.supplier_id] || x.expires_at>subs[x.supplier_id].expires_at)subs[x.supplier_id]=x;});
+    }
+    app.innerHTML = `<a href="#/profile">← Profil</a><h1>Mes fournisseurs</h1>
+      <p class="mut">Gérez les fiches fournisseurs qui vous sont rattachées, leurs informations confidentielles et leurs produits.</p>
+      <button class="full" id="newSupplier">＋ Ajouter un fournisseur</button>
+      ${suppliers.length ? suppliers.map(x=>{const c=counts[x.id]||{total:0,active:0,pending:0},sub=subs[x.id],paid=sub&&new Date(sub.expires_at)>new Date();return `<a class="card" href="#/seller/${encodeURIComponent(x.id)}"><div class="row"><b>${esc(x.display_name)}</b><span class="act-status ${x.approval_status==='approved'?'fulfilled':x.approval_status==='rejected'?'rejected':'pending'}">${esc(statusLabel(x.approval_status))}</span></div><p class="mut">${esc(x.category||'Catégorie non précisée')}${x.city?' · '+esc(x.city):''}</p><div class="row"><span class="mut">${c.total} produit(s) · ${c.active} publié(s) · ${c.pending} en attente</span><span class="tag ${paid?'':'s'}">${paid?'Abonnement actif':'Abonnement à vérifier'}</span></div>${x.review_note?`<p class="mut">Motif admin : ${esc(x.review_note)}</p>`:''}</a>`}).join('') : '<div class="card act-empty"><b>Aucun fournisseur rattaché</b>Ajoutez votre première fiche fournisseur.</div>'}`;
+    document.getElementById('newSupplier').onclick = () => showSupplierForm();
+    return;
+  }
+  const sid = decodeURIComponent(supplierId);
+  const link = await q(sb.from('supplier_ambassadors').select('supplier_id').eq('supplier_id',sid).eq('ambassador_id',me).maybeSingle());
+  if (!link && !state.isAdmin) { app.innerHTML='<a href="#/seller">← Mes fournisseurs</a><p class="card">Ce fournisseur ne vous est pas rattaché.</p>'; return; }
+  const [sup, pv, products, subscriptions] = await Promise.all([
+    q(sb.from('suppliers').select('*').eq('id',sid).single()),
+    q(sb.from('supplier_private').select('*').eq('supplier_id',sid).maybeSingle()),
+    q(sb.from('products').select('id,title,description,category,price,commission,availability,status,review_note,created_at,offer_expires_at,image_url,affiliate_quota').eq('supplier_id',sid).order('created_at',{ascending:false})),
+    q(sb.from('supplier_subscriptions').select('expires_at,included_offers,amount').eq('supplier_id',sid).order('expires_at',{ascending:false}).limit(1))
+  ]);
+  const sub = subscriptions?.[0], subActive = !!sub && new Date(sub.expires_at)>new Date();
+  const offerLimit = sub?.included_offers ?? 0;
+  const canAddProduct = sup.approval_status==='approved' && sup.active && subActive && products.length<offerLimit;
+  app.innerHTML = `<a href="#/seller">← Mes fournisseurs</a><h1>${esc(sup.display_name)}</h1>
+    <p><span class="act-status ${sup.approval_status==='approved'?'fulfilled':sup.approval_status==='rejected'?'rejected':'pending'}">${esc(statusLabel(sup.approval_status))}</span> <span class="tag">${sup.active?'Actif':'Non publié'}</span></p>
+    ${sup.review_note?`<div class="card"><b>Retour de l’administration</b><p class="mut">${esc(sup.review_note)}</p></div>`:''}
+    <div class="card"><div class="row"><b>Informations fournisseur</b><button class="alt" id="editSupplier">Modifier</button></div><p class="mut">Nom réel : ${esc(pv?.real_name||'—')}<br>Téléphone : ${esc(pv?.phone||'—')}<br>WhatsApp : ${esc(pv?.whatsapp||'—')}<br>Adresse : ${esc(pv?.physical_address||'—')}<br>Notes : ${esc(pv?.notes||'—')}</p><p class="mut">Ces informations sont confidentielles et réservées aux personnes autorisées.</p></div>
+    <div class="row"><h2>Produits (${products.length})</h2><span class="tag">${subActive?`${products.length}/${offerLimit} offres incluses`:'Abonnement inactif'}</span></div>
+    ${!subActive?'<div class="card"><b>Abonnement fournisseur à activer</b><p class="mut">Aucun abonnement actif n’a été trouvé. L’ajout de produits est suspendu jusqu’à régularisation.</p></div>':''}
+    ${products.length?products.map(p=>`<div class="card"><div class="row"><b>${esc(p.title)}</b><span class="act-status ${p.status==='active'?'fulfilled':p.status==='rejected'?'rejected':'pending'}">${esc(statusLabel(p.status))}</span></div><p class="mut">${fcfa(p.price)} · Commission ${p.commission==null?'—':fcfa(p.commission)}<br>${esc(p.category||'Sans catégorie')} · ${esc(p.availability||'')}</p>${p.image_url?`<img src="${esc(p.image_url)}" alt="Photo de ${esc(p.title)}" style="width:100%;max-height:180px;object-fit:cover;border-radius:14px">`:''}${p.review_note?`<p class="mut">Retour admin : ${esc(p.review_note)}</p>`:''}<button class="alt" data-aff="${p.id}">Voir les affiliés</button><div id="aff-${p.id}"></div></div>`).join(''):'<div class="card act-empty"><b>Aucun produit</b>Ajoutez les produits de ce fournisseur après validation de sa fiche et activation de son abonnement.</div>'}
+    ${canAddProduct?'<button class="full" id="newProduct">＋ Ajouter un produit</button>':`<div class="card mut">${sup.approval_status!=='approved'?'La fiche fournisseur doit être approuvée avant l’ajout de produits.':!subActive?'Un abonnement actif est nécessaire.':'Le quota d’offres incluses est atteint. Les offres supplémentaires nécessitent le mécanisme de paiement prévu.'}</div>`}`;
+  document.getElementById('editSupplier').onclick=()=>showSupplierForm(sup,pv||{});
+  app.querySelectorAll('[data-aff]').forEach(b=>b.onclick=async()=>{
+    const target=document.getElementById('aff-'+b.dataset.aff); if(target.dataset.loaded==='1'){target.hidden=!target.hidden;return;}
+    b.disabled=true;b.textContent='Chargement…';
+    try{const rows=await q(sb.rpc('list_product_affiliates',{p_product_id:b.dataset.aff}));
+      const labels={pending:'En attente',active:'Actif',rejected:'Refusé',expired:'Terminé',suspended:'Suspendu',withdrawn:'Rétracté'};
+      target.innerHTML=rows.length?rows.map(a=>`<div class="card" style="box-shadow:none;margin:8px 0;padding:12px"><div class="row"><b>${esc(a.affiliate_name)}</b><span class="act-status ${a.status==='active'?'fulfilled':a.status==='pending'?'pending':'rejected'}">${esc(labels[a.status]||a.status)}</span></div><p class="mut">Demande : ${dt(a.created_at)}${a.accepted_at?'<br>Acceptée : '+dt(a.accepted_at):''}${a.commitment_ends_at?'<br>Fin d’engagement : '+dt(a.commitment_ends_at):''}<br>Origine : ${esc(a.origin||'—')}</p></div>`).join(''):'<p class="mut">Aucun affilié enregistré pour ce produit.</p>';
+      target.dataset.loaded='1';
+    }catch(e){target.innerHTML='<p class="mut">Impossible de charger la liste des affiliés.</p>';}
+    target.hidden=false;b.disabled=false;b.textContent='Masquer les affiliés';
+  });
+  const np=document.getElementById('newProduct'); if(np)np.onclick=()=>showProductForm(sid);
+}
+
+async function showSupplierForm(supplier=null, privateInfo={}) {
+  const editing=!!supplier;
+  const publicLocked=editing && supplier.approval_status==='approved';
+  const field=(id,label,value='',required=false,type='text',locked=false)=>`<label>${label}<input id="${id}" type="${type}" value="${esc(value||'')}" ${required?'required':''} ${locked?'disabled':''}></label>`;
+  app.innerHTML=`<a href="#/seller">← Mes fournisseurs</a><h1>${editing?'Modifier la fiche':'Ajouter un fournisseur'}</h1><form id="supplierForm" class="card">
+    <h2>Fiche commerciale</h2>${field('sname','Nom commercial',supplier?.display_name,true,'text',publicLocked)}${field('scat','Catégorie',supplier?.category,false,'text',publicLocked)}${field('scity','Ville',supplier?.city,false,'text',publicLocked)}
+    <h2>Informations confidentielles</h2>${field('sreal','Nom réel / raison sociale',privateInfo.real_name,true)}${field('sphone','Téléphone',privateInfo.phone,true,'tel')}${field('swa','WhatsApp',privateInfo.whatsapp,true,'tel')}${field('saddress','Adresse physique',privateInfo.physical_address,true)}<label>Notes<textarea id="snotes" rows="3">${esc(privateInfo.notes||'')}</textarea></label>
+    <p class="mut">${publicLocked?'La fiche commerciale est déjà publiée : ses modifications publiques nécessiteront une demande de validation. Vous pouvez mettre à jour les coordonnées confidentielles ici.':editing?'Les changements seront enregistrés sur la fiche existante.':'La fiche sera envoyée à l’administration pour validation avant publication.'}</p><button class="full">${editing?'Enregistrer les modifications':'Soumettre le fournisseur'}</button></form>`;
+  document.getElementById('supplierForm').onsubmit=async e=>{e.preventDefault();const val=id=>document.getElementById(id).value.trim();const btn=e.target.querySelector('button');btn.disabled=true;btn.textContent='Enregistrement…';
+    try{
+      if(editing){
+        if(!publicLocked) await q(sb.from('suppliers').update({display_name:val('sname'),category:val('scat')||null,city:val('scity')||null}).eq('id',supplier.id));
+        await q(sb.from('supplier_private').upsert({supplier_id:supplier.id,real_name:val('sreal'),phone:val('sphone'),whatsapp:val('swa'),physical_address:val('saddress'),notes:val('snotes')||null},{onConflict:'supplier_id'}));
+        toast('Fiche fournisseur mise à jour.');location.hash='#/seller/'+supplier.id;
+      }else{
+        const id=await q(sb.rpc('create_supplier_with_private',{p_display_name:val('sname'),p_category:val('scat')||null,p_city:val('scity')||null,p_real_name:val('sreal'),p_phone:val('sphone'),p_whatsapp:val('swa'),p_physical_address:val('saddress'),p_notes:val('snotes')||null}));
+        toast('Fiche soumise à validation.');location.hash='#/seller/'+id;
+      }
+    }catch(err){btn.disabled=false;btn.textContent=editing?'Enregistrer les modifications':'Soumettre le fournisseur';}
+  };
+}
+
+async function showProductForm(supplierId) {
+  app.innerHTML=`<a href="#/seller/${encodeURIComponent(supplierId)}">← Retour au fournisseur</a><h1>Ajouter un produit</h1><form id="productForm" class="card">
+    <label>Nom du produit<input id="ptitle" required maxlength="120"></label><label>Description<textarea id="pdesc" rows="4" maxlength="2000" required></textarea></label>
+    <label>Catégorie<input id="pcat" required></label><label>Prix de vente (FCFA)<input id="pprice" type="number" min="1" step="1" required></label>
+    <label>Commission totale proposée (FCFA)<input id="pcommission" type="number" min="0" step="1" required></label>
+    <label>Disponibilité<select id="pavailability"><option value="unconfirmed">À confirmer</option><option value="in_stock">En stock</option><option value="limited">Stock limité</option><option value="out_of_stock">Rupture</option></select></label>
+    <label>Photo du produit (JPEG, PNG ou WebP · 5 Mo max)<input id="pimage" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <p class="mut">Le produit sera soumis à validation. Il ne sera pas visible dans le catalogue avant approbation. Les 10 offres incluses dans l’abonnement sont prises en compte ; les offres supplémentaires nécessitent un paiement distinct.</p><button class="full">Soumettre le produit</button></form>`;
+  document.getElementById('productForm').onsubmit=async e=>{e.preventDefault();const g=id=>document.getElementById(id),btn=e.target.querySelector('button');const title=g('ptitle').value.trim(),price=Number(g('pprice').value),commission=Number(g('pcommission').value),file=g('pimage').files[0];
+    if(!title||!Number.isFinite(price)||price<=0||!Number.isFinite(commission)||commission<0){toast('Vérifiez les montants et le nom du produit.');return;}
+    if(file&&(file.size>5242880||!['image/jpeg','image/png','image/webp'].includes(file.type))){toast('Photo invalide : 5 Mo maximum, JPEG, PNG ou WebP.');return;}
+    btn.disabled=true;btn.textContent='Envoi…';
+    try{
+      const pid=crypto.randomUUID();let imageUrl=null;
+      if(file){const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=`${supplierId}/${pid}/photo.${ext}`;
+        const up=await sb.storage.from('centrale-products').upload(path,file,{upsert:false,contentType:file.type});if(up.error)throw up.error;
+        imageUrl=sb.storage.from('centrale-products').getPublicUrl(path).data.publicUrl;
+      }
+      await q(sb.from('products').insert({id:pid,supplier_id:supplierId,title,description:g('pdesc').value.trim(),category:g('pcat').value.trim(),price,commission,availability:g('pavailability').value,status:'pending',created_by:state.me.id,image_url:imageUrl}));
+      toast('Produit soumis à validation.');location.hash='#/seller/'+supplierId;
+    }catch(err){btn.disabled=false;btn.textContent='Soumettre le produit';}
+  };
+}
 async function adminFinance() {
   const [pos, mo, ex] = await Promise.all([q(sb.rpc('finance_position')), q(sb.rpc('finance_monthly', {p_months:6})), q(sb.from('finance_expenses').select('period,label,amount').order('period', {ascending:false}).limit(10))]);
   const p = (pos || [])[0] || {}, M = mo || [], cur = new Date().toISOString().slice(0, 7);
@@ -1073,11 +1180,11 @@ const DEMO_WA = '22600000000';
 
 // ===== src/services/centrale.js =====
 const centraleService = (() => {
-  const SEL = 'id,title,description,category,price,commission,availability,suppliers(id,display_name,certified,city)';
-  const SEL_SUP = 'id,title,description,category,price,commission,availability,suppliers!inner(id,display_name,certified,city)';
+  const SEL = 'id,title,description,category,price,commission,availability,image_url,suppliers(id,display_name,certified,city)';
+  const SEL_SUP = 'id,title,description,category,price,commission,availability,image_url,suppliers!inner(id,display_name,certified,city)';
   const shape = r => ({id:r.id, title:r.title, description:r.description || '', category:r.category || '', price:Number(r.price), commission:Number(r.commission),
     availability:r.availability, sup:r.suppliers?.display_name || 'Fournisseur', city:r.suppliers?.city || '', certified:!!r.suppliers?.certified, supId:r.suppliers?.id || '',
-    image:'', conditions:'', rating:0, reviews:0});
+    image:r.image_url || '', conditions:'', rating:0, reviews:0});
   async function listProducts({q:term = '', category = ''} = {}) {
     let x = sb.from('products').select(SEL).eq('status', 'active').order('created_at', {ascending:false}).limit(60);
     if (category) x = x.eq('category', category);
