@@ -1595,24 +1595,41 @@ async function msgList() {
 
 async function msgContactBlock(conv, peerId) {
   const box = document.getElementById('mcontact'); if (!box) return;
-  const t = conv.related_source_type, sid = conv.related_source_id;
-  if (!TBL[t] || !sid) return;
+  const me = state.me.id, t = conv.related_source_type, sid = conv.related_source_id;
+  const fallback = () => { box.innerHTML = `<div class="card"><b>Mise en contact officielle</b><p class="mut">Pour obtenir les coordonnées d’un membre, passez par l’une de ses publications : touchez « Demander une mise en contact » sur la fiche concernée.</p><a class="btn alt" href="#/opportunities">Voir les opportunités</a></div>`; };
   try {
+    if (!TBL[t] || !sid) return fallback();
     const pub = (await sb.from(TBL[t]).select('id,user_id,title').eq('id', sid).maybeSingle()).data;
-    if (!pub || pub.user_id !== peerId) return;
-    const ex = (await sb.from('contact_requests').select('id,status').eq('requester_id', state.me.id).eq('recipient_id', peerId).eq('source_type', t).eq('source_id', sid).limit(1)).data || [];
-    const st = ex[0] && ex[0].status;
-    const ST = {pending:'Demande envoyée, en attente de réponse.', accepted:'Mise en contact acceptée : retrouvez les coordonnées dans Relations.', rejected:'Demande refusée par l’auteur.', cancelled:'Demande annulée.'};
-    box.innerHTML = `<div class="card"><span class="tag">${esc(LBL[t])}</span><b>${esc(pub.title)}</b>
-      ${st ? `<p class="mut">${esc(ST[st] || st)}</p>` : `<p class="mut">Pour obtenir les coordonnées de l’auteur, passez par la mise en contact officielle. Vous ne payez rien à ce stade.</p><button class="full" id="mcr">Demander une mise en contact</button>`}</div>`;
+    if (!pub || (pub.user_id !== me && pub.user_id !== peerId)) return fallback();
+    const iOwn = pub.user_id === me;
+    const ex = (await sb.from('contact_requests').select('id,status,requester_id,recipient_id').eq('source_type', t).eq('source_id', sid).in('requester_id', [me, peerId]).in('recipient_id', [me, peerId]).order('created_at', {ascending:false}).limit(1)).data || [];
+    const rq = ex[0];
+    const head = `<span class="tag">${esc(LBL[t])}</span><b>${esc(pub.title)}</b>`;
+    let body = '';
+    if (!rq) {
+      body = iOwn ? '<p class="mut">Ce membre peut vous adresser une demande officielle de mise en contact depuis cette conversation. Vous la retrouverez ici.</p>'
+        : '<p class="mut">Pour obtenir les coordonnées de l’auteur, passez par la mise en contact officielle. Vous ne payez rien à ce stade.</p><button class="full" id="mcr">Demander une mise en contact</button>';
+    } else if (rq.status === 'pending') {
+      body = iOwn ? '<p class="mut">Ce membre souhaite obtenir vos coordonnées. Vous pouvez accepter ou refuser.</p><button id="mac" data-a="accepted">Accepter</button><button class="alt" id="mre" data-a="rejected">Refuser</button>'
+        : '<p class="mut">Demande envoyée, en attente de réponse de l’auteur.</p><button class="alt full" id="mca">Annuler la demande</button>';
+    } else if (rq.status === 'accepted') {
+      body = '<p class="mut">Mise en contact acceptée : les coordonnées sont disponibles dans Relations.</p><a class="btn full" href="#/contacts">Ouvrir Relations</a>';
+    } else {
+      body = `<p class="mut">${rq.status === 'rejected' ? 'La demande a été refusée.' : 'La demande a été annulée.'}</p>`;
+    }
+    box.innerHTML = `<div class="card">${head}${body}</div>`;
+    const redo = () => msgContactBlock(conv, peerId);
     const b = document.getElementById('mcr');
     if (b) b.onclick = async () => {
       if (!await askConfirm('Envoyer une demande officielle de mise en contact à l’auteur de cette publication ?', {title:'Mise en contact', ok:'Envoyer'})) return;
-      try {
-        await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:peerId, source_type:t, source_id:sid, message:null}));
-        toast('Demande envoyée.'); msgContactBlock(conv, peerId);
-      } catch (_) {}
+      try { await q(sb.from('contact_requests').insert({requester_id:me, recipient_id:peerId, source_type:t, source_id:sid, message:null})); toast('Demande envoyée.'); redo(); } catch (_) {}
     };
+    ['mac', 'mre'].forEach(i => { const x = document.getElementById(i); if (x) x.onclick = async () => {
+      if (x.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
+      try { await q(sb.from('contact_requests').update({status:x.dataset.a}).eq('id', rq.id)); redo(); } catch (_) {}
+    }; });
+    const c = document.getElementById('mca');
+    if (c) c.onclick = async () => { try { await q(sb.from('contact_requests').update({status:'cancelled'}).eq('id', rq.id)); redo(); } catch (_) {} };
   } catch (_) {}
 }
 
@@ -1667,8 +1684,16 @@ async function msgThread(id) {
     document.getElementById('mform').onsubmit = async e => {
       e.preventDefault();
       const t = document.getElementById('mtext'), v = t.value.trim(); if (!v) return;
-      const er = (await sb.from('messages').insert({conversation_id:id, sender_id:my, content:v})).error;
-      if (er) { toast('Message non envoyé. La conversation est peut-être fermée.'); return; }
+      const rs = await sb.rpc('send_message', {p_conversation_id:id, p_content:v});
+      if (rs.error || !rs.data) { toast('Message non envoyé. La conversation est peut-être fermée.'); return; }
+      if (rs.data.status === 'blocked') {
+        const c = rs.data.category === 'meeting'
+          ? 'Les propositions de rencontre ou d’échange en dehors de DropAffy ne sont pas autorisées dans la messagerie.'
+          : 'Les numéros de téléphone, adresses e-mail et liens de messagerie ne peuvent pas être échangés ici.';
+        await askDialog({title:'Message non envoyé', ok:'Compris', cancel:'Fermer', message: c + '\nPour obtenir des coordonnées, utilisez la mise en contact officielle DropAffy.' +
+          (rs.data.escalated ? '\n\nPlusieurs messages ont été refusés : cette conversation est signalée à l’administration pour examen.' : (rs.data.attempts >= 2 ? '\n\nAttention : plusieurs messages ont déjà été refusés.' : ''))});
+        return;
+      }
       t.value = ''; await reload(); window.scrollTo({top:document.body.scrollHeight});
     };
   }
