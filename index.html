@@ -187,11 +187,27 @@ nav a.x{display:none}
 .pbar{height:8px;border-radius:99px;background:var(--tint);overflow:hidden}.pbar i{display:block;height:100%;border-radius:99px;background:var(--brand)}
 details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
 details.card[open] summary{margin-bottom:12px}
+
+/* ===== MESSAGERIE ===== */
+.msg-ico{margin-left:auto;position:relative;width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:var(--tint);color:var(--brand);text-decoration:none}
+.msg-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.msg-ico i{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font:700 .68rem/18px 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center;font-style:normal}
+.msg-peer{display:flex;gap:12px;align-items:center}
+.msg-av{width:44px;height:44px;font-size:1.1rem;border-radius:14px}
+.msg-body{min-width:0;flex:1}
+.msg-prev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-list{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.msg-b{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);align-self:flex-start;word-break:break-word}
+.msg-b.mine{align-self:flex-end;background:var(--brand);color:#fff;border-color:transparent}
+.msg-b small{display:block;opacity:.7;font-size:.72rem;margin-top:4px}
+.msg-b .msg-flag{background:none;box-shadow:none;color:var(--mut);padding:0;margin:4px 0 0;font-size:.72rem;font-weight:700}
+.dlg textarea{margin:6px 0 10px}
+.dlg .full{margin:0 0 8px}
 </style>
 </head>
 <body>
 <div id="toast" role="status"></div>
-<header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><b>DropAffy</b></header>
+<header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><b>DropAffy</b><a id="msgLink" class="msg-ico" href="#/messages" aria-label="Messages"></a></header>
 <main id="app"><p class="card mut" aria-busy="true">Chargement…</p></main>
 <nav id="nav" aria-label="Navigation principale" hidden></nav>
 <script type="module">
@@ -309,7 +325,8 @@ const P = {
   link:'<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>',
-  alert:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
+  alert:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'};
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
 const TABS = [['#/','Accueil','home'],['#/opportunities','Opportunités','compass'],['#/activity','Activité','briefcase'],['#/wallet','Portefeuille','wallet'],
   ['#/centrale','La Centrale','store',1],
@@ -651,7 +668,8 @@ async function detail(type, id) {
   <p class="mut">Visible jusqu’au ${dt(r.expires_at)}${mine ? ' · Statut : ' + esc(r.status) : ''}</p>
   ${mine ? '<p class="card">Ceci est votre publication.</p>' : `<form id="cr" class="card"><label>Message (facultatif)<textarea id="m" rows="3"></textarea></label>
   <button class="full">Demander une mise en relation</button>
-  <p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
+  <p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form><button type="button" class="full alt" id="wr">Écrire à l’auteur</button>`}`;
+  if (!mine) document.getElementById('wr').onclick = () => msgOpenWith(r.user_id, type, id);
   if (!mine) document.getElementById('cr').onsubmit = async e => { e.preventDefault();
     try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
       toast('Demande envoyée.'); location.hash = '#/activity'; } catch (_) {} };
@@ -1474,9 +1492,196 @@ async function centraleProduct(id) {
   }
 }
 
+// ===== src/pages/messages.js =====
+// Messagerie interne : découverte et négociation préliminaire. Ne remplace pas la mise en contact officielle (contact_requests / contacts).
+const MSG_PRESETS = ['Bonjour, votre annonce m’intéresse.', 'Est-ce toujours disponible ?', 'Pouvez-vous m’en dire plus ?', 'Merci, je reviens vers vous.'];
+const MSG_REASONS = {contact_exchange:'Échange de coordonnées', off_platform_meeting:'Rencontre hors plateforme', harassment:'Harcèlement', scam_suspicion:'Suspicion d’arnaque', other:'Autre'};
+let msgChan = null, msgPoll = null, msgOpenId = null, msgBadgeChan = null, msgLastRefresh = 0;
+const msgUnread = new Set();
+const msgKey = id => 'dropaffy.msgSeen.' + (state.me ? state.me.id : '') + '.' + id;
+const msgSeenGet = id => { try { return localStorage.getItem(msgKey(id)) || ''; } catch (_) { return ''; } };
+const msgSeenSet = (id, t) => { try { localStorage.setItem(msgKey(id), t); } catch (_) {} };
+document.getElementById('msgLink').innerHTML = icon('chat') + '<i id="msgBadge" hidden></i>';
+
+function msgStop() {
+  if (msgChan) { sb.removeChannel(msgChan); msgChan = null; }
+  clearInterval(msgPoll); msgPoll = null; msgOpenId = null;
+}
+function msgReset() {
+  msgStop();
+  if (msgBadgeChan) { sb.removeChannel(msgBadgeChan); msgBadgeChan = null; }
+  msgUnread.clear(); msgBadge();
+}
+function msgBadge() {
+  const b = document.getElementById('msgBadge'); if (!b) return;
+  const n = msgUnread.size; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n);
+}
+async function msgLastByConv(ids) {
+  const out = {};
+  if (!ids.length) return out;
+  const r = await sb.from('messages').select('conversation_id,sender_id,content,created_at').in('conversation_id', ids).order('created_at', {ascending:false}).limit(200);
+  (r.data || []).forEach(m => { if (!out[m.conversation_id]) out[m.conversation_id] = m; });
+  return out;
+}
+const msgIsUnread = (id, last) => !!last && last.sender_id !== state.me.id && Date.parse(last.created_at) > (Date.parse(msgSeenGet(id)) || 0);
+async function msgRefreshBadge(force) {
+  if (!state.me || (!force && Date.now() - msgLastRefresh < 15000)) return;
+  msgLastRefresh = Date.now();
+  try {
+    const r = await sb.from('conversations').select('id,user_a,user_b').order('last_message_at', {ascending:false}).limit(50);
+    const mine = (r.data || []).filter(c => c.user_a === state.me.id || c.user_b === state.me.id);
+    const last = await msgLastByConv(mine.map(c => c.id));
+    msgUnread.clear();
+    mine.forEach(c => { if (c.id !== msgOpenId && msgIsUnread(c.id, last[c.id])) msgUnread.add(c.id); });
+    msgBadge();
+  } catch (_) {}
+}
+function msgBadgeChannel() {
+  if (msgBadgeChan || !state.me) return;
+  msgBadgeChan = sb.channel('msg-badge').on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, p => {
+    const m = p.new; if (!m || !state.me || m.sender_id === state.me.id || m.conversation_id === msgOpenId) return;
+    msgUnread.add(m.conversation_id); msgBadge();
+  }).subscribe();
+}
+
+// Ouvre (ou crée) la conversation avec un membre, éventuellement depuis une publication.
+async function msgOpenWith(otherId, srcType, srcId) {
+  if (!state.me || !otherId || otherId === state.me.id) return;
+  const [a, b] = [state.me.id, otherId].sort();
+  try {
+    let c = await q(sb.from('conversations').select('id').eq('user_a', a).eq('user_b', b).maybeSingle());
+    if (!c) c = await q(sb.from('conversations').insert({user_a:a, user_b:b, created_by:state.me.id, related_source_type:srcType || null, related_source_id:srcId || null}).select('id').single());
+    location.hash = '#/messages/' + c.id;
+  } catch (_) {}
+}
+
+function msgReasonDialog() {
+  return new Promise(resolve => {
+    const ov = document.createElement('div'); ov.className = 'dlg-ov';
+    ov.innerHTML = '<div class="dlg" role="dialog" aria-modal="true"><b>Signaler ce message</b><p>Pourquoi signalez-vous ce message ? L’administration l’examinera.</p>' +
+      Object.entries(MSG_REASONS).map(([k, l]) => `<button type="button" class="alt full" data-r="${k}">${esc(l)}</button>`).join('') +
+      '<textarea rows="2" maxlength="500" placeholder="Précision (facultatif)" aria-label="Précision facultative"></textarea><button type="button" class="alt full" data-c="1">Annuler</button></div>';
+    const done = v => { ov.remove(); resolve(v); };
+    ov.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (e.target === ov || (b && b.dataset.c)) return done(null);
+      if (b && b.dataset.r) done({reason:b.dataset.r, details:ov.querySelector('textarea').value.trim()});
+    });
+    document.body.appendChild(ov);
+  });
+}
+
+async function messages(id) {
+  msgStop();
+  if (id) return msgThread(id);
+  return msgList();
+}
+
+async function msgList() {
+  const all = await q(sb.from('conversations').select('id,user_a,user_b,status,last_message_at').order('last_message_at', {ascending:false}).limit(50));
+  const mine = (all || []).filter(c => c.user_a === state.me.id || c.user_b === state.me.id);
+  const peers = {};
+  try { ((await q(sb.rpc('list_my_conversation_peers'))) || []).forEach(p => { peers[p.conversation_id] = p; }); } catch (_) {}
+  const last = await msgLastByConv(mine.map(c => c.id));
+  msgUnread.clear(); mine.forEach(c => { if (msgIsUnread(c.id, last[c.id])) msgUnread.add(c.id); }); msgBadge();
+  app.innerHTML = '<h1>Messages</h1>' + (mine.length ? mine.map(c => {
+    const p = peers[c.id] || {}, l = last[c.id], un = msgUnread.has(c.id);
+    return `<a class="card ${un ? 'unread' : ''}" href="#/messages/${esc(c.id)}"><div class="msg-peer"><span class="avatar msg-av">${esc((p.peer_name || '?').trim().charAt(0).toUpperCase())}</span>
+      <div class="msg-body"><div class="row"><b>${esc(p.peer_name || 'Membre')}</b><span class="mut">${l ? dt(l.created_at) : ''}</span></div>
+      <span class="mut">${esc(p.peer_title || '')}</span>
+      <div class="mut msg-prev">${l ? esc((l.sender_id === state.me.id ? 'Vous : ' : '') + l.content) : 'Aucun message'}</div></div></div>${c.status === 'closed' ? '<span class="tag s">Fermée</span>' : ''}</a>`;
+  }).join('') : `<div class="card act-empty"><b>Aucune conversation pour le moment.</b><p class="mut">Ouvrez une publication et touchez « Écrire à l’auteur » pour démarrer un échange.</p><a class="btn" href="#/opportunities">Voir les opportunités</a></div>`);
+}
+
+async function msgContactBlock(conv, peerId) {
+  const box = document.getElementById('mcontact'); if (!box) return;
+  const t = conv.related_source_type, sid = conv.related_source_id;
+  if (!TBL[t] || !sid) return;
+  try {
+    const pub = (await sb.from(TBL[t]).select('id,user_id,title').eq('id', sid).maybeSingle()).data;
+    if (!pub || pub.user_id !== peerId) return;
+    const ex = (await sb.from('contact_requests').select('id,status').eq('requester_id', state.me.id).eq('recipient_id', peerId).eq('source_type', t).eq('source_id', sid).limit(1)).data || [];
+    const st = ex[0] && ex[0].status;
+    const ST = {pending:'Demande envoyée, en attente de réponse.', accepted:'Mise en contact acceptée : retrouvez les coordonnées dans Relations.', rejected:'Demande refusée par l’auteur.', cancelled:'Demande annulée.'};
+    box.innerHTML = `<div class="card"><span class="tag">${esc(LBL[t])}</span><b>${esc(pub.title)}</b>
+      ${st ? `<p class="mut">${esc(ST[st] || st)}</p>` : `<p class="mut">Pour obtenir les coordonnées de l’auteur, passez par la mise en contact officielle. Vous ne payez rien à ce stade.</p><button class="full" id="mcr">Demander une mise en contact</button>`}</div>`;
+    const b = document.getElementById('mcr');
+    if (b) b.onclick = async () => {
+      if (!await askConfirm('Envoyer une demande officielle de mise en contact à l’auteur de cette publication ?', {title:'Mise en contact', ok:'Envoyer'})) return;
+      try {
+        await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:peerId, source_type:t, source_id:sid, message:null}));
+        toast('Demande envoyée.'); msgContactBlock(conv, peerId);
+      } catch (_) {}
+    };
+  } catch (_) {}
+}
+
+async function msgThread(id) {
+  const my = state.me.id;
+  const conv = await q(sb.from('conversations').select('*').eq('id', id).maybeSingle());
+  if (!conv) { app.innerHTML = '<a href="#/messages">← Messages</a><p class="card">Conversation introuvable.</p>'; return; }
+  const part = conv.user_a === my || conv.user_b === my;
+  const peerId = conv.user_a === my ? conv.user_b : conv.user_a;
+  let peer = null;
+  try { peer = (((await q(sb.rpc('list_my_conversation_peers'))) || []).find(p => p.conversation_id === id)) || null; } catch (_) {}
+  msgOpenId = id; msgUnread.delete(id); msgBadge();
+  const name = peer ? peer.peer_name : (part ? 'Membre' : 'Conversation entre membres');
+  const pubs = peer ? `<span class="tag">${peer.peer_publications} publication${peer.peer_publications > 1 ? 's' : ''} active${peer.peer_publications > 1 ? 's' : ''}</span>` : '';
+  const canWrite = part && conv.status === 'active';
+  app.innerHTML = `<a href="#/messages">← Messages</a>
+    <div class="card"><div class="msg-peer"><span class="avatar msg-av">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>
+      <div class="msg-body"><b>${esc(name)}</b><br><span class="mut">${esc(peer ? (peer.peer_title || '') : '')}</span><div>${pubs}</div></div></div></div>
+    <div class="ct-banner">${icon('info')}<span>Ne partagez pas vos coordonnées ni de rendez-vous ici : utilisez la mise en contact officielle DropAffy.</span></div>
+    <div id="mcontact"></div>
+    <div class="msg-list" id="mlist" aria-live="polite"></div>
+    ${canWrite ? `<div class="chips" id="mpre">${MSG_PRESETS.map(t => `<button type="button" class="alt btn" data-p="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <form id="mform" class="card"><label>Votre message<textarea id="mtext" rows="3" maxlength="3000" required></textarea></label><button class="full">Envoyer</button></form>`
+      : `<p class="card mut">${part ? 'Cette conversation a été fermée.' : 'Consultation en lecture seule.'}</p>`}`;
+  if (part) msgContactBlock(conv, peerId);
+
+  let first = true;
+  const reload = async () => {
+    if (msgOpenId !== id) return;
+    const r = await sb.from('messages').select('id,sender_id,content,moderation_status,created_at').eq('conversation_id', id).order('created_at', {ascending:false}).limit(100);
+    const box = document.getElementById('mlist');
+    if (r.error || !box || msgOpenId !== id) return;
+    const rows = r.data.reverse();
+    box.innerHTML = rows.map(m => {
+      const mine = m.sender_id === my, hid = m.moderation_status !== 'visible';
+      return `<div class="msg-b ${mine ? 'mine' : ''}"><span ${hid ? 'class="mut"' : ''}>${esc(m.content).replace(/\n/g, '<br>')}</span>
+        <small>${dt(m.created_at)}${hid ? ' · masqué par la modération' : ''}</small>
+        ${!mine && part && !hid ? `<button type="button" class="msg-flag" data-flag="${esc(m.id)}">Signaler</button>` : ''}</div>`;
+    }).join('') || '<p class="card mut">Aucun message. Écrivez le premier.</p>';
+    if (rows.length) msgSeenSet(id, rows[rows.length - 1].created_at);
+    box.querySelectorAll('[data-flag]').forEach(b => b.onclick = async () => {
+      const x = await msgReasonDialog(); if (!x) return;
+      const e = (await sb.from('message_flags').insert({message_id:b.dataset.flag, conversation_id:id, reporter_id:my, reason:x.reason, details:x.details || null})).error;
+      toast(e ? (e.code === '23505' ? 'Vous avez déjà signalé ce message.' : 'Signalement impossible. Réessayez.') : 'Signalement envoyé à l’administration.');
+    });
+    if (first) { first = false; window.scrollTo({top:document.body.scrollHeight}); }
+  };
+  await reload();
+
+  if (canWrite) {
+    document.querySelectorAll('#mpre [data-p]').forEach(b => b.onclick = () => { const t = document.getElementById('mtext'); t.value = b.dataset.p; t.focus(); });
+    document.getElementById('mform').onsubmit = async e => {
+      e.preventDefault();
+      const t = document.getElementById('mtext'), v = t.value.trim(); if (!v) return;
+      const er = (await sb.from('messages').insert({conversation_id:id, sender_id:my, content:v})).error;
+      if (er) { toast('Message non envoyé. La conversation est peut-être fermée.'); return; }
+      t.value = ''; await reload(); window.scrollTo({top:document.body.scrollHeight});
+    };
+  }
+  msgChan = sb.channel('msg-' + id).on('postgres_changes', {event:'*', schema:'public', table:'messages', filter:'conversation_id=eq.' + id}, () => reload())
+    .subscribe(s => {
+      if (s === 'SUBSCRIBED') { clearInterval(msgPoll); msgPoll = null; }
+      else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s) && !msgPoll && msgOpenId === id) msgPoll = setInterval(reload, 15000);
+    });
+}
+
 // ===== src/main.js =====
 const ROUTES = {'':home, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile,
-  admin:a => a === 'centrale' ? adminCentrale() : a === 'finance' ? adminFinance() : admin(), p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
+  admin:a => a === 'centrale' ? adminCentrale() : a === 'finance' ? adminFinance() : admin(), p:detail, messages, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
 
 async function centraleSupplier(sid) {
   sid = decodeURIComponent(sid || '');
@@ -1512,6 +1717,8 @@ async function route() {
   if (!state.me) { if (my === rid) authView(boot); return; }
   setNav();
   const [, k = '', a, b] = (location.hash || '#/').split('/');
+  if (k !== 'messages') msgStop();
+  msgRefreshBadge(); msgBadgeChannel();
   if (k === 'admin' && !state.isAdmin) { if (my === rid) app.innerHTML = '<p class="card">Accès refusé : réservé aux administrateurs.</p>'; return; }
   const fn = ROUTES[k];
   if (!fn) { if (my === rid) app.innerHTML = '<p class="card">Page introuvable.</p>'; return; }
@@ -1531,7 +1738,7 @@ async function boot() {
 }
 
 window.addEventListener('hashchange', route);
-sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { state.me = null; state.isAdmin = false; state.isAmbassador = false; route(); } });
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { msgReset(); state.me = null; state.isAdmin = false; state.isAmbassador = false; route(); } });
 boot();
 </script>
 </body>
