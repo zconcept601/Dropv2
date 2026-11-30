@@ -712,9 +712,12 @@ async function activityHub() {
     const rows = (await q(sb.from(t).select('status').eq('user_id', me).limit(500))) || [];
     return by(rows);
   };
-  let ambassadorSales = [];
-  try { ambassadorSales = (await q(sb.rpc('list_ambassador_sales'))) || []; } catch (_) {}
-  const [co, cs, cp, ct, reqRecvTotal, reqRecvPending, reqSentTotal, reqSentPending, leadsNew, leadsAffValidated, due] = await Promise.all([
+
+  let sales = [];
+  try { sales = (await q(sb.rpc('list_sales', {p_view:'mine'}))) || []; } catch (_) {}
+
+  const [co, cs, cp, ct, reqRecvTotal, reqRecvPending, reqSentTotal, reqSentPending,
+    leadsNew, activeAffiliations, pendingAffiliations, due] = await Promise.all([
     mineStatus('offers'), mineStatus('searches'), mineStatus('properties'), mineStatus('transport_requests'),
     cnt('contact_requests', x => x.eq('recipient_id', me)),
     cnt('contact_requests', x => x.eq('recipient_id', me).eq('status', 'pending')),
@@ -722,8 +725,10 @@ async function activityHub() {
     cnt('contact_requests', x => x.eq('requester_id', me).eq('status', 'pending')),
     cnt('product_leads', x => x.eq('user_id', me).eq('kind', 'promote').eq('status', 'new')),
     cnt('affiliations', x => x.eq('affiliate_id', me).eq('status', 'active')),
+    cnt('affiliations', x => x.eq('affiliate_id', me).eq('status', 'pending')),
     dueInfo()
   ]);
+
   const all = {};
   [co, cs, cp, ct].forEach(c => Object.entries(c).forEach(([k, v]) => { all[k] = (all[k] || 0) + v; }));
   const tot = total(all);
@@ -732,43 +737,86 @@ async function activityHub() {
   const rejectedPub = all.rejected || 0;
   const expiredPub = all.expired || 0;
   const donePub = all.fulfilled || 0;
+
+  const confirmedSales = sales.filter(x => x.status === 'validated');
+  const pendingSales = sales.filter(x => !['validated','rejected','cancelled','refunded'].includes(x.status));
+  const confirmedCommission = confirmedSales.reduce((n, x) => n + Number(x.affiliate_share || 0), 0);
+  const acceptedRelations = await cnt('contact_requests', x =>
+    x.or(`requester_id.eq.${me},recipient_id.eq.${me}`).eq('status', 'accepted'));
+
+  // Ne montrer comme action que ce qui demande réellement une intervention du membre.
   const todo = [
-    [pendingPub, 'publication(s) en attente de validation', '#/activity/publications?statut=pending'],
     [reqRecvPending, 'demande(s) de relation reçue(s) à traiter', '#/activity/relations?onglet=recues&statut=pending'],
     [rejectedPub, 'publication(s) refusée(s) à corriger', '#/activity/publications?statut=rejected'],
-    [due.n > 0 ? due.n : 0, 'mise(s) en relation à régler (' + fcfa(due.sum) + ')', '#/activity/relations'],
-    [ambassadorSales.length, 'vente(s) à traiter en tant qu’ambassadeur', '#/activity/ventes-ambassadeur']
-  ].filter(x => x[0] > 0).slice(0, 4);
+    [due.n, 'mise(s) en relation à régler (' + fcfa(due.sum) + ')', '#/activity/relations']
+  ].filter(x => x[0] > 0);
 
-  const tiles = [
-    ['briefcase', 'Mes publications', '#/activity/publications', `${tot} au total · ${pendingPub} en attente`],
-    ['contacts', 'Mes mises en relation', '#/activity/relations', `${reqRecvTotal} reçue(s) · ${reqSentTotal} envoyée(s)`],
-    ['store', 'Mon espace commercial', '#/activity/commerce', `${leadsAffValidated} affiliation(s)`],
-    ['trend', 'Mes ventes', '#/activity/ventes', 'Commandes et commissions'],
-    ['megaphone', 'Mes campagnes', '#/activity/campagnes', 'DropAds — bientôt disponible']
-  ];
+  const hasActivity = tot + reqRecvTotal + reqSentTotal + activeAffiliations +
+    pendingAffiliations + leadsNew + sales.length > 0;
 
-  app.innerHTML = `<h1>Mon activité</h1>
-    <p class="mut" style="margin-top:-8px">Suivi de vos publications, relations, opérations commerciales et transactions.</p>
-    ${todo.length ? `<h2>À traiter</h2>${todo.map(([n, l, h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag s">Traiter</span></a>`).join('')}` : ''}
-    <h2>Tableau de bord</h2>
-    <div class="grid">
-      <a class="card stat" href="#/activity/publications"><b>${approvedPub}</b><span class="mut">Publications publiées</span></a>
-      <a class="card stat" href="#/activity/publications?statut=pending"><b>${pendingPub}</b><span class="mut">Publications en attente</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=recues"><b>${reqRecvTotal}</b><span class="mut">Demandes reçues (total)</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=recues&statut=pending"><b>${reqRecvPending}</b><span class="mut">Demandes reçues en attente</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=envoyees"><b>${reqSentTotal}</b><span class="mut">Demandes envoyées (total)</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=envoyees&statut=pending"><b>${reqSentPending}</b><span class="mut">Demandes envoyées en attente</span></a>
-      <a class="card stat" href="#/activity/commerce?onglet=partages"><b>${leadsAffValidated}</b><span class="mut">Affiliations actives</span></a>
-    </div>
-    <h2>Explorer</h2>
-    <div class="grid">${tiles.map(([i, l, h, d]) => `<a class="card act-tile" href="${h}"><span class="ico">${icon(i)}</span><b>${esc(l)}</b><span class="mut">${esc(d)}</span></a>`).join('')}</div>
-    <h2>Récapitulatif publications</h2>
-    <div class="card"><div class="row"><span>En attente</span><b>${pendingPub}</b></div>
-      <div class="row"><span>Publiées</span><b>${approvedPub}</b></div>
-      <div class="row"><span>Refusées</span><b>${rejectedPub}</b></div>
-      <div class="row"><span>Expirées</span><b>${expiredPub}</b></div>
-      <div class="row"><span>Satisfaites / clôturées</span><b>${donePub}</b></div></div>
+  let next = null;
+  if (todo.length) {
+    const [n, label, href] = todo[0];
+    next = {title:'Votre prochaine action', text:`${n} ${label}.`, href, cta:'Voir et traiter'};
+  } else if (!hasActivity) {
+    next = {title:'Votre première étape', text:'Explorez les offres et les produits disponibles pour découvrir les possibilités de collaboration.', href:'#/opportunities', cta:'Découvrir les opportunités'};
+  } else if (!activeAffiliations && !pendingAffiliations && !leadsNew) {
+    next = {title:'Développez votre activité', text:'Découvrez les produits ouverts à l’affiliation et choisissez une offre qui vous correspond.', href:'#/centrale', cta:'Explorer La Centrale'};
+  } else if (!sales.length) {
+    next = {title:'Passez à l’étape suivante', text:'Continuez à développer vos relations et à promouvoir les produits auxquels vous êtes affilié.', href:'#/activity/commerce?onglet=partages', cta:'Voir mes affiliations'};
+  } else {
+    next = {title:'Suivez vos résultats', text:'Consultez le statut de vos commandes et l’évolution de vos commissions.', href:'#/activity/ventes', cta:'Consulter mes ventes'};
+  }
+
+  app.innerHTML = `<h1>Mes activités</h1>
+    <p class="mut" style="margin-top:-8px">Votre espace pour avancer dans le réseau : activité, relations et résultats.</p>
+    ${!hasActivity ? `
+      <div class="card">
+        <span class="tag">Bienvenue</span>
+        <h2 style="margin:8px 0">Votre réseau commence ici.</h2>
+        <p class="mut">Découvrez les offres, développez des relations et explorez les possibilités de collaboration sur DropAffy. Vous pouvez commencer par une seule action.</p>
+        <a class="btn full" href="#/opportunities">${esc(next.cta)} →</a>
+      </div>
+      <h2>Comment commencer ?</h2>
+      <div class="card"><b>1. Explorez les opportunités</b><p class="mut">Parcourez les offres et les produits disponibles.</p></div>
+      <div class="card"><b>2. Créez des relations</b><p class="mut">Demandez une mise en relation lorsque vous souhaitez échanger avec un membre.</p></div>
+      <div class="card"><b>3. Développez votre activité</b><p class="mut">Rejoignez une offre en affiliation, partagez-la et suivez vos résultats.</p></div>
+    ` : `
+      <div class="card">
+        <div class="act-head"><b>Votre progression</b><span class="tag">En évolution</span></div>
+        <div class="act-grid">
+          <div class="card act-tile">
+            <span class="ico">${icon('briefcase')}</span><b>Activité</b>
+            <span class="act-num">${tot + activeAffiliations}</span>
+            <span class="mut">Publications et affiliations actives</span>
+          </div>
+          <div class="card act-tile">
+            <span class="ico">${icon('contacts')}</span><b>Relations</b>
+            <span class="act-num">${acceptedRelations}</span>
+            <span class="mut">Mises en relation acceptées</span>
+          </div>
+          <div class="card act-tile">
+            <span class="ico">${icon('trend')}</span><b>Résultats</b>
+            <span class="act-num">${confirmedSales.length}</span>
+            <span class="mut">Ventes confirmées</span>
+          </div>
+        </div>
+        <p class="mut" style="margin:10px 0 0">Commissions confirmées : <b>${fcfa(confirmedCommission)}</b>. Les ventes non confirmées ne sont pas comptées comme des gains acquis.</p>
+      </div>
+      ${next ? `<div class="card">
+        <span class="tag s">À suivre</span><b style="display:block;margin:8px 0 4px">${esc(next.title)}</b>
+        <p class="mut">${esc(next.text)}</p>
+        <a class="btn full" href="${next.href}">${esc(next.cta)} →</a>
+      </div>` : ''}
+      <h2>Mes espaces</h2>
+      <div class="act-grid">
+        <a class="card act-tile" href="#/activity/publications"><span class="ico">${icon('briefcase')}</span><b>Mes publications</b><span class="mut">${tot} au total · ${pendingPub} en attente de validation</span></a>
+        <a class="card act-tile" href="#/activity/relations"><span class="ico">${icon('contacts')}</span><b>Mes mises en relation</b><span class="mut">${reqRecvTotal} reçue(s) · ${reqSentTotal} envoyée(s)</span></a>
+        <a class="card act-tile" href="#/activity/commerce?onglet=partages"><span class="ico">${icon('store')}</span><b>Mes affiliations</b><span class="mut">${activeAffiliations} active(s) · ${pendingAffiliations} en attente</span></a>
+        <a class="card act-tile" href="#/activity/ventes"><span class="ico">${icon('trend')}</span><b>Mes ventes</b><span class="mut">${confirmedSales.length} confirmée(s) · ${pendingSales.length} en cours</span></a>
+      </div>
+      ${pendingPub ? `<p class="mut">Vous avez ${pendingPub} publication(s) en attente de validation. Vous serez informé dès qu’une décision sera prise.</p>` : ''}
+    `}
     ${due.n ? dueCard(due) : ''}`;
   bindPay(activityHub);
 }
@@ -888,18 +936,60 @@ async function activityCommerce(onglet) {
 // --- E. Mes ventes ---
 async function activitySales(statut) {
   const rows = (await q(sb.rpc('list_sales', {p_view:'mine'}))) || [];
-  const labels = {declared:'Déclarée', paid:'Payée', confirmed:'Confirmée', admin_validated:'Contrôle administratif terminé · en attente ambassadeur', validated:'Validée', rejected:'Refusée', cancelled:'Annulée', refunded:'Remboursée'};
-  const filters = [['','Toutes'], ['declared','Déclarées'], ['paid','Payées'], ['confirmed','Confirmées'], ['validated','Validées'], ['cancelled','Annulées']];
+  let dashboard = null;
+  try { dashboard = await q(sb.rpc('member_dashboard')); } catch (_) {}
+  const labels = {declared:'Déclarée', paid:'Payée', confirmed:'Confirmée', admin_validated:'Contrôle administratif terminé', validated:'Confirmée', rejected:'Refusée', cancelled:'Annulée', refunded:'Remboursée'};
+  const filters = [['','Toutes'], ['declared','Déclarées'], ['paid','Payées'], ['confirmed','Confirmées'], ['admin_validated','Contrôle administratif'], ['validated','Confirmées'], ['cancelled','Annulées']];
   const list = rows.filter(x => !statut || x.status === statut);
-  app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mes ventes</h1>
-    <div class="act-filters">${filters.map(([k,l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
-    ${list.map(x => { const valid = x.status === 'validated'; const cls = valid ? 'fulfilled' : ['rejected','cancelled','refunded'].includes(x.status) ? 'rejected' : 'pending';
-      const customer = x.customer_name ?? x.customer ?? x.client_name ?? '';
-      return `<div class="card"><div class="row"><b>${esc(x.title || x.product_title || 'Produit')}</b><span class="act-status ${cls}">${esc(labels[x.status] || x.status || '—')}</span></div>
-        <p class="mut">Quantité : ${esc(x.quantity ?? 0)} · Montant : ${fcfa(x.amount)}<br>Client : ${esc(customer)}<br>${dt(x.created_at)}</p>
-        <b>Commission : ${fcfa(x.affiliate_share)}</b> <span class="mut">${valid ? '(créditée au portefeuille)' : '(en attente de validation)'}</span>
-        ${x.reject_reason ? `<p class="mut">Motif : ${esc(x.reject_reason)}</p>` : ''}</div>`;
-    }).join('') || `<div class="card act-empty"><b>Aucune vente.</b>Vos commandes apparaîtront ici.</div>`}`;
+  const confirmed = rows.filter(x => x.status === 'validated');
+  const pending = rows.filter(x => !['validated','rejected','cancelled','refunded'].includes(x.status));
+  const confirmedAmount = confirmed.reduce((n, x) => n + Number(x.affiliate_share || 0), 0);
+  const pendingAmount = pending.reduce((n, x) => n + Number(x.affiliate_share || 0), 0);
+  const withdrawable = Number(dashboard?.withdrawable || 0);
+
+  app.innerHTML = `<a class="act-crumb" href="#/activity">← Mes activités</a><h1>Mes ventes</h1>
+    ${rows.length ? `
+      <div class="card">
+        <span class="mut">Commissions confirmées</span>
+        <div class="act-num" style="font-size:1.8rem">${fcfa(confirmedAmount)}</div>
+        <div class="act-grid" style="margin-top:12px">
+          <div><b>${fcfa(pendingAmount)}</b><br><span class="mut">En attente de confirmation</span></div>
+          <div><b>${fcfa(withdrawable)}</b><br><span class="mut">Disponibles au retrait</span></div>
+        </div>
+        <p class="mut" style="margin:12px 0 0">Une commission en attente n’est pas encore un gain acquis. Les gains disponibles au retrait sont calculés séparément dans votre portefeuille.</p>
+        <a class="btn alt full" href="#/wallet">Ouvrir mon portefeuille</a>
+      </div>
+    ` : `
+      <div class="card act-empty">
+        <span class="ico" style="margin:0 auto 12px">${icon('trend')}</span>
+        <h2 style="margin:0 0 8px">Vos premières ventes commencent ici.</h2>
+        <p class="mut">Choisissez un produit ouvert à l’affiliation, faites-le connaître grâce à votre lien personnel ou enregistrez une commande assistée pour un client.</p>
+        <a class="btn full" href="#/centrale">Trouver un produit à promouvoir →</a>
+      </div>
+      <h2>Comment gagner une commission ?</h2>
+      <div class="card"><b>1. Choisissez un produit</b><p class="mut">Sélectionnez une offre ouverte à l’affiliation.</p></div>
+      <div class="card"><b>2. Promouvez-le</b><p class="mut">Partagez votre lien personnel ou enregistrez une commande assistée pour un client.</p></div>
+      <div class="card"><b>3. DropAffy vérifie la vente</b><p class="mut">La vente est confirmée après vérification du paiement et selon le circuit de validation prévu.</p></div>
+      <div class="card"><b>4. Suivez votre commission</b><p class="mut">Après confirmation, votre commission est enregistrée. Les gains retirables sont consultables dans votre portefeuille.</p><a href="#/wallet">Voir mon portefeuille →</a></div>
+    `}
+    ${rows.length ? `
+      <h2>Historique des ventes</h2>
+      <div class="act-filters">${filters.map(([k,l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
+      ${list.map(x => {
+        const valid = x.status === 'validated';
+        const closed = ['rejected','cancelled','refunded'].includes(x.status);
+        const cls = valid ? 'fulfilled' : closed ? 'rejected' : 'pending';
+        const customer = x.customer_name ?? x.customer ?? x.client_name ?? '';
+        const commissionLabel = valid ? 'Commission confirmée' : closed ? 'Commission non acquise' : 'Commission potentielle · en attente';
+        return `<div class="card">
+          <div class="row"><b>${esc(x.title || x.product_title || 'Produit')}</b><span class="act-status ${cls}">${esc(labels[x.status] || x.status || '—')}</span></div>
+          <p class="mut">Quantité : ${esc(x.quantity ?? 0)} · Montant : ${fcfa(x.amount)}<br>Client : ${esc(customer)}<br>${dt(x.created_at)}</p>
+          <b>${fcfa(x.affiliate_share)}</b><br><span class="mut">${commissionLabel}</span>
+          ${x.reject_reason ? `<p class="mut">Motif : ${esc(x.reject_reason)}</p>` : ''}
+        </div>`;
+      }).join('') || `<div class="card act-empty"><b>Aucune vente dans cette catégorie.</b>Choisissez un autre filtre pour consulter vos opérations.</div>`}
+    ` : ''}
+    `;
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activitySales(b.dataset.f));
 }
 
