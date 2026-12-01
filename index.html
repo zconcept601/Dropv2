@@ -360,6 +360,42 @@ async function q(p) {
   return r.data;
 }
 
+// Envoi d'une demande de mise en contact (fiche publication + messagerie).
+// Anti-doublon : verrou en mémoire + vérification des demandes actives (pending/accepted) + gestion explicite de 23505.
+// Retourne : 'sent' | 'exists' | 'busy' | 'error'. Ne modifie jamais les anciennes demandes.
+const _crInFlight = new Set();
+async function sendContactRequest(payload) {
+  const MSG_ACTIVE = 'Une demande active existe déjà pour cette publication. Consultez Mes activités.';
+  const key = [payload.requester_id, payload.recipient_id, payload.source_type, payload.source_id].join('|');
+  if (_crInFlight.has(key)) return 'busy';
+  _crInFlight.add(key);
+  try {
+    let active = null;
+    try {
+      const chk = await sb.from('contact_requests').select('id')
+        .eq('requester_id', payload.requester_id).eq('recipient_id', payload.recipient_id)
+        .eq('source_type', payload.source_type).eq('source_id', payload.source_id)
+        .in('status', ['pending', 'accepted']).limit(1);
+      if (!chk.error) active = chk.data;
+    } catch (_) { /* vérification impossible : la contrainte unique Supabase reste le garde-fou */ }
+    if (active && active.length) { toast(MSG_ACTIVE); return 'exists'; }
+    let r;
+    try { r = await sb.from('contact_requests').insert(payload); }
+    catch (_) { toast('Connexion instable. Réessayez.'); return 'error'; }
+    if (r.error) {
+      const e = r.error;
+      if (e.code === '23505') {
+        toast(/contact_requests_active_unique/.test(e.message || '') ? MSG_ACTIVE : 'Cette demande a déjà été enregistrée. Consultez Mes activités.');
+        return 'exists';
+      }
+      if (e.code === 'PGRST301' || /jwt/i.test(e.message)) { toast('Session expirée : reconnectez-vous.'); await sb.auth.signOut(); }
+      else toast(e.message);
+      return 'error';
+    }
+    return 'sent';
+  } finally { _crInFlight.delete(key); }
+}
+
 // ===== Écrans pas encore disponibles =====
 function comingSoon(title, back = '#/') {
   app.innerHTML = `<a href="${back}">← Retour</a><h1>${esc(title)}</h1>
@@ -670,9 +706,14 @@ async function detail(type, id) {
   <button class="full">Demander une mise en relation</button>
   <p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form><button type="button" class="full alt" id="wr">Écrire à l’auteur</button>`}`;
   if (!mine) document.getElementById('wr').onclick = () => msgOpenWith(r.user_id, type, id);
-  if (!mine) document.getElementById('cr').onsubmit = async e => { e.preventDefault();
-    try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
-      toast('Demande envoyée.'); location.hash = '#/activity'; } catch (_) {} };
+  if (!mine) { let crBusy = false; document.getElementById('cr').onsubmit = async e => { e.preventDefault();
+    if (crBusy) return; crBusy = true;
+    const btn = e.submitter || document.querySelector('#cr button'); if (btn) btn.disabled = true;
+    let res = 'error';
+    try { res = await sendContactRequest({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}); }
+    catch (_) { res = 'error'; }
+    if (res === 'sent') { toast('Demande envoyée.'); location.hash = '#/activity'; return; }
+    crBusy = false; if (btn) btn.disabled = false; }; }
 }
 
 // ===== src/pages/contacts.js =====
@@ -1620,9 +1661,17 @@ async function msgContactBlock(conv, peerId) {
     box.innerHTML = `<div class="card">${head}${body}</div>`;
     const redo = () => msgContactBlock(conv, peerId);
     const b = document.getElementById('mcr');
+    let mcrBusy = false;
     if (b) b.onclick = async () => {
-      if (!await askConfirm('Envoyer une demande officielle de mise en contact à l’auteur de cette publication ?', {title:'Mise en contact', ok:'Envoyer'})) return;
-      try { await q(sb.from('contact_requests').insert({requester_id:me, recipient_id:peerId, source_type:t, source_id:sid, message:null})); toast('Demande envoyée.'); redo(); } catch (_) {}
+      if (mcrBusy) return; mcrBusy = true; b.disabled = true;
+      let res = 'error';
+      try {
+        if (!await askConfirm('Envoyer une demande officielle de mise en contact à l’auteur de cette publication ?', {title:'Mise en contact', ok:'Envoyer'})) { mcrBusy = false; b.disabled = false; return; }
+        res = await sendContactRequest({requester_id:me, recipient_id:peerId, source_type:t, source_id:sid, message:null});
+      } catch (_) { res = 'error'; }
+      if (res === 'sent') { toast('Demande envoyée.'); redo(); return; }
+      if (res === 'exists') { redo(); return; }
+      mcrBusy = false; b.disabled = false;
     };
     ['mac', 'mre'].forEach(i => { const x = document.getElementById(i); if (x) x.onclick = async () => {
       if (x.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
