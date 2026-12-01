@@ -766,11 +766,10 @@ async function detail(type, id) {
 
 // ===== src/pages/contacts.js =====
 async function contacts(){
-  const cs=await q(sb.from('contacts').select('*').order('created_at',{ascending:false}));
-  const rows=await Promise.all(cs.map(async c=>{const o=c.user_a===state.me.id?c.user_b:c.user_a;
-    const {data}=await sb.rpc('get_contact_details',{p_user_id:o});return data?.[0]}));
-  app.innerHTML=`<h1>Contacts</h1>`+(rows.filter(Boolean).map(r=>`<div class="card"><b>${esc(r.full_name)}</b> <span class="mut">${esc(r.professional_title||'')} ${esc(r.city||'')}</span><br>
-   <a class="btn" href="tel:${esc(r.phone)}">Appeler</a><a class="btn alt" href="https://wa.me/${esc(String(r.phone).replace(/\D/g,''))}">WhatsApp</a></div>`).join('')||'<p class="card mut">Vos mises en relation validées apparaîtront ici avec les coordonnées.</p>');
+  const cs = await q(sb.from('contacts').select('*').order('created_at',{ascending:false}));
+  const cards = await Promise.all((cs || []).map(c => contactCard(c.user_a === state.me.id ? c.user_b : c.user_a)));
+  app.innerHTML = `<h1>Contacts</h1><p class="mut">Les coordonnées restent visibles tant que la publication concernée est active (5 jours). Si elle est prolongée, elles réapparaissent.</p>`
+    + (cards.join('') || '<p class="card mut">Vos mises en relation validées apparaîtront ici avec les coordonnées.</p>');
 }
 
 /* =========================================================================
@@ -931,10 +930,14 @@ async function activityHub() {
 const waLink = p => 'https://wa.me/' + String(p || '').replace(/\D/g, '');
 async function contactCard(userId) {
   try {
-    const r = await sb.rpc('get_contact_details', {p_user_id:userId});
-    const c = r.data && r.data[0];
-    if (r.error || !c) return '<p class="mut">Coordonnées momentanément indisponibles.</p>';
+    const [d, v] = await Promise.all([
+      sb.rpc('get_contact_details', {p_user_id:userId}),
+      sb.rpc('contact_visible_until', {p_user_id:userId})
+    ]);
+    const c = d.data && d.data[0];
+    if (d.error || !c) return '<div class="card" style="box-shadow:none;margin:8px 0 0;padding:12px"><span class="tag s">Expirée</span><p class="mut" style="margin:6px 0 0">Les coordonnées ne sont plus affichées car la publication a expiré. Elles réapparaîtront si elle est prolongée.</p></div>';
     return `<div class="card" style="box-shadow:none;margin:8px 0 0;padding:12px"><b>${esc(c.full_name)}</b> <span class="mut">${esc([c.professional_title, c.city].filter(Boolean).join(' · '))}</span><br>
+      <span class="mut">Visible jusqu’au ${v.data ? dt(v.data) : '—'}</span><br>
       <a class="btn" href="tel:${esc(c.phone)}">Appeler ${esc(c.phone)}</a><a class="btn alt" href="${waLink(c.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>`;
   } catch (_) { return ''; }
 }
