@@ -1151,9 +1151,10 @@ function activityCampaigns() {
 }
 
 // --- Routeur interne du volet Activité ---
-async function activities(sub, b) {
-  const subRoute = (b || '').split('?')[0];
-  const params = new URLSearchParams((b || '').split('?')[1] || '');
+async function activities(a) {
+  const raw = a || '';
+  const subRoute = raw.split('?')[0];
+  const params = new URLSearchParams(raw.split('?')[1] || '');
   if (!subRoute) return activityHub();
   if (subRoute === 'publications') return activityPublications(params.get('statut') || '');
   if (subRoute === 'relations') return activityRelations(params.get('onglet') || 'recues', params.get('statut') || '');
