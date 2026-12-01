@@ -360,40 +360,43 @@ async function q(p) {
   return r.data;
 }
 
-// Envoi d'une demande de mise en contact (fiche publication + messagerie).
-// Anti-doublon : verrou en mémoire + vérification des demandes actives (pending/accepted) + gestion explicite de 23505.
-// Retourne : 'sent' | 'exists' | 'busy' | 'error'. Ne modifie jamais les anciennes demandes.
-const _crInFlight = new Set();
+// Envoi centralisé des demandes de mise en contact : protège les deux points d'entrée.
 async function sendContactRequest(payload) {
-  const MSG_ACTIVE = 'Une demande active existe déjà pour cette publication. Consultez Mes activités.';
-  const key = [payload.requester_id, payload.recipient_id, payload.source_type, payload.source_id].join('|');
-  if (_crInFlight.has(key)) return 'busy';
-  _crInFlight.add(key);
+  const activeMessage = 'Une demande active existe déjà pour cette publication. Consultez Mes activités.';
+  const {requester_id, recipient_id, source_type, source_id} = payload || {};
+  if (!requester_id || !recipient_id || !source_type || !source_id) {
+    toast('Impossible d’envoyer la demande : informations manquantes.');
+    throw new Error('contact_request_payload_invalid');
+  }
+
   try {
-    let active = null;
-    try {
-      const chk = await sb.from('contact_requests').select('id')
-        .eq('requester_id', payload.requester_id).eq('recipient_id', payload.recipient_id)
-        .eq('source_type', payload.source_type).eq('source_id', payload.source_id)
-        .in('status', ['pending', 'accepted']).limit(1);
-      if (!chk.error) active = chk.data;
-    } catch (_) { /* vérification impossible : la contrainte unique Supabase reste le garde-fou */ }
-    if (active && active.length) { toast(MSG_ACTIVE); return 'exists'; }
-    let r;
-    try { r = await sb.from('contact_requests').insert(payload); }
-    catch (_) { toast('Connexion instable. Réessayez.'); return 'error'; }
-    if (r.error) {
-      const e = r.error;
-      if (e.code === '23505') {
-        toast(/contact_requests_active_unique/.test(e.message || '') ? MSG_ACTIVE : 'Cette demande a déjà été enregistrée. Consultez Mes activités.');
-        return 'exists';
-      }
-      if (e.code === 'PGRST301' || /jwt/i.test(e.message)) { toast('Session expirée : reconnectez-vous.'); await sb.auth.signOut(); }
-      else toast(e.message);
-      return 'error';
+    const check = await sb.from('contact_requests').select('id')
+      .eq('requester_id', requester_id).eq('recipient_id', recipient_id)
+      .eq('source_type', source_type).eq('source_id', source_id)
+      .in('status', ['pending', 'accepted']).limit(1);
+    if (check.error) throw check.error;
+    if (check.data && check.data.length) {
+      toast(activeMessage);
+      return {sent:false, alreadyActive:true};
     }
-    return 'sent';
-  } finally { _crInFlight.delete(key); }
+
+    const result = await sb.from('contact_requests').insert(payload);
+    if (result.error) throw result.error;
+    toast('Demande envoyée.');
+    return {sent:true, alreadyActive:false, data:result.data};
+  } catch (e) {
+    if (e?.code === '23505' || /contact_requests_active_unique/i.test(e?.message || '') || /contact_requests_active_unique/i.test(e?.details || '')) {
+      toast(activeMessage);
+      return {sent:false, alreadyActive:true, conflict:true};
+    }
+    if (e?.code === 'PGRST301' || /jwt/i.test(e?.message || '')) {
+      toast('Session expirée : reconnectez-vous.');
+      await sb.auth.signOut();
+    } else {
+      toast(e?.message || 'Impossible d’envoyer la demande. Vérifiez votre connexion puis réessayez.');
+    }
+    throw e;
+  }
 }
 
 // ===== Écrans pas encore disponibles =====
@@ -706,14 +709,26 @@ async function detail(type, id) {
   <button class="full">Demander une mise en relation</button>
   <p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form><button type="button" class="full alt" id="wr">Écrire à l’auteur</button>`}`;
   if (!mine) document.getElementById('wr').onclick = () => msgOpenWith(r.user_id, type, id);
-  if (!mine) { let crBusy = false; document.getElementById('cr').onsubmit = async e => { e.preventDefault();
-    if (crBusy) return; crBusy = true;
-    const btn = e.submitter || document.querySelector('#cr button'); if (btn) btn.disabled = true;
-    let res = 'error';
-    try { res = await sendContactRequest({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}); }
-    catch (_) { res = 'error'; }
-    if (res === 'sent') { toast('Demande envoyée.'); location.hash = '#/activity'; return; }
-    crBusy = false; if (btn) btn.disabled = false; }; }
+  if (!mine) {
+    const form = document.getElementById('cr');
+    const submit = form.querySelector('button[type="submit"], button:not([type])');
+    let sending = false;
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (sending) return;
+      sending = true;
+      if (submit) { submit.disabled = true; submit.dataset.originalText = submit.textContent; submit.textContent = 'Envoi en cours…'; }
+      try {
+        const result = await sendContactRequest({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null});
+        if (result.sent) location.hash = '#/activity';
+      } catch (_) {
+        // Le message d'erreur est affiché par sendContactRequest.
+      } finally {
+        sending = false;
+        if (submit && document.body.contains(submit)) { submit.disabled = false; submit.textContent = submit.dataset.originalText || 'Demander une mise en relation'; }
+      }
+    };
+  }
 }
 
 // ===== src/pages/contacts.js =====
@@ -1661,18 +1676,24 @@ async function msgContactBlock(conv, peerId) {
     box.innerHTML = `<div class="card">${head}${body}</div>`;
     const redo = () => msgContactBlock(conv, peerId);
     const b = document.getElementById('mcr');
-    let mcrBusy = false;
-    if (b) b.onclick = async () => {
-      if (mcrBusy) return; mcrBusy = true; b.disabled = true;
-      let res = 'error';
-      try {
-        if (!await askConfirm('Envoyer une demande officielle de mise en contact à l’auteur de cette publication ?', {title:'Mise en contact', ok:'Envoyer'})) { mcrBusy = false; b.disabled = false; return; }
-        res = await sendContactRequest({requester_id:me, recipient_id:peerId, source_type:t, source_id:sid, message:null});
-      } catch (_) { res = 'error'; }
-      if (res === 'sent') { toast('Demande envoyée.'); redo(); return; }
-      if (res === 'exists') { redo(); return; }
-      mcrBusy = false; b.disabled = false;
-    };
+    if (b) {
+      let sending = false;
+      b.onclick = async () => {
+        if (sending) return;
+        sending = true;
+        b.disabled = true;
+        try {
+          if (!await askConfirm('Envoyer une demande officielle de mise en contact à l’auteur de cette publication ?', {title:'Mise en contact', ok:'Envoyer'})) return;
+          const result = await sendContactRequest({requester_id:me, recipient_id:peerId, source_type:t, source_id:sid, message:null});
+          if (result.sent || result.alreadyActive) redo();
+        } catch (_) {
+          // Le message d'erreur est affiché par sendContactRequest.
+        } finally {
+          sending = false;
+          if (document.body.contains(b)) b.disabled = false;
+        }
+      };
+    }
     ['mac', 'mre'].forEach(i => { const x = document.getElementById(i); if (x) x.onclick = async () => {
       if (x.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
       try { await q(sb.from('contact_requests').update({status:x.dataset.a}).eq('id', rq.id)); redo(); } catch (_) {}
