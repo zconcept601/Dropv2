@@ -1708,9 +1708,10 @@ async function msgContactBlock(conv, peerId) {
   const fallback = () => { box.innerHTML = `<div class="card"><b>Mise en contact officielle</b><p class="mut">Pour obtenir les coordonnées d’un membre, passez par l’une de ses publications : touchez « Demander une mise en contact » sur la fiche concernée.</p><a class="btn alt" href="#/opportunities">Voir les opportunités</a></div>`; };
   try {
     if (!TBL[t] || !sid) return fallback();
-    const pub = (await sb.from(TBL[t]).select('id,user_id,title').eq('id', sid).maybeSingle()).data;
+    const pub = (await sb.from(TBL[t]).select('id,user_id,title,status,expires_at').eq('id', sid).maybeSingle()).data;
     if (!pub || (pub.user_id !== me && pub.user_id !== peerId)) return fallback();
     const iOwn = pub.user_id === me;
+    const pubActive = pub.status === 'approved' && !!pub.expires_at && new Date(pub.expires_at) > new Date();
     const ex = (await sb.from('contact_requests').select('id,status,requester_id,recipient_id').eq('source_type', t).eq('source_id', sid).in('requester_id', [me, peerId]).in('recipient_id', [me, peerId]).order('created_at', {ascending:false}).limit(1)).data || [];
     const rq = ex[0];
     const head = `<span class="tag">${esc(LBL[t])}</span><b>${esc(pub.title)}</b>`;
@@ -1723,6 +1724,12 @@ async function msgContactBlock(conv, peerId) {
         : '<p class="mut">Demande envoyée, en attente de réponse de l’auteur.</p><button class="alt full" id="mca">Annuler la demande</button>';
     } else if (rq.status === 'accepted') {
       body = '<div id="mct"><p class="mut">Chargement des coordonnées…</p></div>';
+    } else if (rq.status === 'rejected' || rq.status === 'cancelled') {
+      const statusText = rq.status === 'rejected' ? 'La demande a été refusée.' : 'La demande a été annulée.';
+      const canRetry = rq.requester_id === me && !iOwn && pubActive;
+      body = `<p class="mut">${statusText}</p>` + (canRetry
+        ? '<p class="mut">La publication est toujours active. Vous pouvez envoyer une nouvelle demande de mise en contact.</p><button class="full" id="mcr">Demander une mise en contact</button>'
+        : (!pubActive ? '<p class="mut">Cette publication n’est plus active : une nouvelle demande n’est pas possible ici.</p>' : ''));
     } else {
       body = `<p class="mut">${rq.status === 'rejected' ? 'La demande a été refusée.' : 'La demande a été annulée.'}</p>`;
     }
