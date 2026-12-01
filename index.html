@@ -399,6 +399,39 @@ async function sendContactRequest(payload) {
   }
 }
 
+// Mise à jour contrôlée d'une demande : seul l'expéditeur peut annuler,
+// seul le destinataire peut accepter ou refuser. Le serveur doit confirmer la ligne modifiée.
+async function updateContactRequestStatus(id, status) {
+  const allowed = ['accepted', 'rejected', 'cancelled'];
+  if (!id || !allowed.includes(status)) {
+    toast('Action impossible : demande ou statut invalide.');
+    return false;
+  }
+  try {
+    let update = sb.from('contact_requests').update({status}).eq('id', id).eq('status', 'pending');
+    update = status === 'cancelled'
+      ? update.eq('requester_id', state.me.id)
+      : update.eq('recipient_id', state.me.id);
+    const result = await update.select('id,status');
+    if (result.error) throw result.error;
+    if (!result.data || result.data.length !== 1) {
+      toast('Action non appliquée : demande déjà traitée ou autorisation insuffisante. Actualisez la page ou contactez l’assistance.');
+      return false;
+    }
+    const labels = {accepted:'Demande acceptée.', rejected:'Demande refusée.', cancelled:'Demande annulée.'};
+    toast(labels[status]);
+    return true;
+  } catch (e) {
+    if (e?.code === 'PGRST301' || /jwt/i.test(e?.message || '')) {
+      toast('Session expirée : reconnectez-vous.');
+      await sb.auth.signOut();
+    } else {
+      toast(e?.message || 'Impossible de mettre à jour la demande. Vérifiez votre connexion et vos autorisations.');
+    }
+    return false;
+  }
+}
+
 // ===== Écrans pas encore disponibles =====
 function comingSoon(title, back = '#/') {
   app.innerHTML = `<a href="${back}">← Retour</a><h1>${esc(title)}</h1>
@@ -955,7 +988,10 @@ async function activityRelations(onglet, statut) {
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activityRelations(onglet, b.dataset.f));
   app.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
     if (b.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
-    try { await q(sb.from('contact_requests').update({status:b.dataset.a}).eq('id', b.dataset.i)); activityRelations(onglet, statut); } catch (_) {}
+    b.disabled = true;
+    const updated = await updateContactRequestStatus(b.dataset.i, b.dataset.a);
+    if (updated) await activityRelations(onglet, statut);
+    else if (document.body.contains(b)) b.disabled = false;
   });
 }
 
@@ -1696,10 +1732,16 @@ async function msgContactBlock(conv, peerId) {
     }
     ['mac', 'mre'].forEach(i => { const x = document.getElementById(i); if (x) x.onclick = async () => {
       if (x.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
-      try { await q(sb.from('contact_requests').update({status:x.dataset.a}).eq('id', rq.id)); redo(); } catch (_) {}
+      x.disabled = true;
+      if (await updateContactRequestStatus(rq.id, x.dataset.a)) redo();
+      else if (document.body.contains(x)) x.disabled = false;
     }; });
     const c = document.getElementById('mca');
-    if (c) c.onclick = async () => { try { await q(sb.from('contact_requests').update({status:'cancelled'}).eq('id', rq.id)); redo(); } catch (_) {} };
+    if (c) c.onclick = async () => {
+      c.disabled = true;
+      if (await updateContactRequestStatus(rq.id, 'cancelled')) redo();
+      else if (document.body.contains(c)) c.disabled = false;
+    };
   } catch (_) {}
 }
 
