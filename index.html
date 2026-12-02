@@ -1302,8 +1302,9 @@ async function centraleProduct(id) {
     const p = await centraleService.getProduct(id);
     if (!p) { app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}<p class="card">Produit introuvable.</p>`; return; }
     const st = ctPrev[id] = ctPrev[id] || {c:'none', a:'none'};
-    const am = await sb.from('affiliations').select('status').eq('affiliate_id', state.me.id).eq('product_id', id).in('status', ['active', 'pending']).maybeSingle();
+    const am = await sb.from('affiliations').select('id,status').eq('affiliate_id', state.me.id).eq('product_id', id).in('status', ['active', 'pending']).maybeSingle();
     st.aff = am.data?.status || 'none';
+    st.affId = am.data?.id || null;
     st.rate = st.aff === 'active' ? 0.85 : 0.78;
     if (!DEMO_MODE && !st.loaded) { st.loaded = true;
       const pc = await sb.from('supplier_contacts').select('product_id').eq('user_id', state.me.id).eq('product_id', id).maybeSingle();
@@ -1345,7 +1346,7 @@ async function centraleProduct(id) {
         ? `<div class="card"><span class="tag ct-cert">Contact réglé</span><p class="mut" style="margin:6px 0 10px">Coordonnées de ${esc(p.sup)}.</p>${(st.wa || DEMO_MODE) ? `<a class="btn full" href="https://wa.me/${st.wa || DEMO_WA}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ''}${st.ph ? `<a class="btn alt full" href="tel:${esc(st.ph)}">Appeler ${esc(st.ph)}</a>` : ''}</div>`
         : `<button class="alt full" id="ctc">Contacter le fournisseur · 100 FCFA</button>`;
       act.innerHTML = `${st.aff === 'active' ? '<div class="card"><span class="tag ct-cert">Affilié</span></div>'
-          : st.aff === 'pending' ? '<div class="card"><span class="tag s">Demande en attente</span></div>'
+          : st.aff === 'pending' ? '<div class="card"><span class="tag s">Demande en attente</span><button class="alt full" id="ctcancel">Annuler ma demande</button></div>'
           : '<div class="card ct-partner" id="ctpartner"><span class="tag">★ Commission plus élevée</span><p>Devenez affilié à ce produit et gagnez davantage sur chaque vente.</p><button class="full" id="ctaff">Devenez partenaire (commission plus élevée)</button></div>'}
         <form id="saleForm" class="card">
         <b>Commander pour un client</b>
@@ -1358,6 +1359,11 @@ async function centraleProduct(id) {
       document.getElementById('ctbPartner').hidden = st.aff !== 'none';
       watchBar();
       const ca = document.getElementById('ctaff');
+      const cc = document.getElementById('ctcancel');
+      if (cc) cc.onclick = async () => {
+        if (!await askConfirm('Annuler votre demande d’affiliation à ce produit ?', {ok:'Annuler la demande', cancel:'Garder', danger:true})) return;
+        try { await q(sb.rpc('cancel_affiliation', {p_affiliation_id:st.affId})); st.aff = 'none'; st.rate = 0.78; toast('Demande annulée.'); drawAct(); } catch (_) {}
+      };
       if (ca) ca.onclick = async () => { if (!await askConfirm('Demander l’affiliation à ce produit ?\nSi elle est acceptée, vous vous engagez pour 30 jours.\nLa demande d’affiliation peut prendre 48 h.', {title:'Devenez partenaire', ok:'Confirmer', closable:true})) return;
         try { await q(sb.rpc('request_affiliation', {p_product_id:id})); st.aff = 'pending'; toast('Demande envoyée.'); drawAct(); } catch (_) {} };
       document.getElementById('saleForm').onsubmit = async e => { e.preventDefault();
