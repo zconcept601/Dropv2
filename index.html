@@ -81,6 +81,10 @@ nav a.x{display:none}
 .grid3{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px}.grid3 .card{margin:0}
 @media(min-width:700px){.grid3{grid-template-columns:repeat(3,1fr)}}
 
+
+/* ===== TABLEAU DE BORD ===== */
+.dash-head{margin:2px 0 16px}.dash-head .hello{margin:0 0 6px}.dash-notif{position:relative;display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:15px;background:var(--surface);border:1px solid var(--line);color:var(--brand);text-decoration:none}.dash-notif svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.dash-notif b{position:absolute;right:-5px;top:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:.68rem;display:grid;place-items:center}.dash-finance{margin-bottom:22px}.dash-finance .hero{margin-bottom:10px}.dash-expenses{margin:0;padding:13px 16px}.dash-expenses b{display:block;font-size:1.15rem;margin-top:2px}.dash-expenses>a,.dash-more{font-size:.82rem;font-weight:700;text-decoration:none;white-space:nowrap}.dash-section{margin-top:22px}.dash-section h2{margin-top:0}.dash-section>.row h2{margin-bottom:10px}.dash-tasks .card{margin-bottom:8px}.dash-opportunity{display:flex;flex-direction:column;gap:7px}.dash-progress .card{padding:14px;min-width:0}.dash-progress .stat b{font-size:1.25rem;overflow-wrap:anywhere}.dash-progress .mut{display:block;line-height:1.4}.dash-metric-icon{display:grid;place-items:center;width:34px;height:34px;margin-bottom:9px;border-radius:11px;background:var(--tint);color:var(--brand)}.dash-metric-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.dash-note{font-size:.8rem;color:var(--mut);margin:0 2px 4px}
+
 /* ===== CENTRALE ===== */
 .ct-banner{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:#FFF6DD;color:#7A5300;font-size:.78rem;font-weight:700;margin:0 0 12px;border:1px solid #FFE4A3}
 @media(prefers-color-scheme:dark){.ct-banner{background:#2A2210;color:#FFD98A;border-color:#4A3B12}}
@@ -563,27 +567,44 @@ async function home() {
     ['contacts', 'Mes contacts', '#/contacts'], ['wallet', 'Mon portefeuille', '#/wallet']
   ];
 
-  app.innerHTML = `<p class="hello">Bonjour${name ? ', ' + esc(name) : ''} 👋</p>
-  ${d.notifications_unread > 0 ? `<p class="mut" style="margin-top:-6px"><a href="#/notifications">${d.notifications_unread} notification(s) non lue(s)</a></p>` : ''}
+  const roleLabel = state.isAdmin ? 'Administration' : state.isAmbassador ? 'Ambassadeur' : affActive > 0 ? 'Affilié' : 'Membre';
+  const pendingLabel = state.isAdmin ? 'Priorités de gestion' : state.isAmbassador ? 'Suivi de vos activités' : 'À traiter';
+  const gainsTotal = Number(d.gains_total) || 0;
+  const spentTotal = Number(d.spent_total) || 0;
 
-  ${TODO.length ? `<h2>À traiter</h2>${TODO.map(([n, l, h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag">Traiter</span></a>`).join('')}` : ''}
-
-  <div class="card hero"><small>Revenus disponibles</small><b>${fcfa(d.withdrawable)}</b>
-   <div class="row"><small>${d.gains_pending > 0 ? fcfa(d.gains_pending) + ' en attente' : 'Validés et retirables'}</small><a class="pill" href="#/wallet">Portefeuille</a></div></div>
-
-  <h2>Opportunités à saisir</h2>
-  ${picked.map(x => `<a class="card" href="${x.h}${x.id}"><span class="tag${x.k === 'Recherche' ? ' s' : ''}">${x.k}</span><b>${esc(x.title)}</b><br><span class="mut">${x.i.filter(Boolean).map(esc).join(' · ') || 'Voir le détail'}</span></a>`).join('') || '<p class="card mut">Aucune opportunité pour le moment.</p>'}
-  <p><a class="btn alt" href="#/opportunities">Tout explorer</a></p>
-
-  <h2>En un coup d’œil</h2>
-  <div class="grid3">
-   <a class="card stat" href="#/activity/pub"><b>${pubActive}</b><span class="mut">Publications actives</span></a>
-   <a class="card stat" href="#/contacts"><b>${d.contacts}</b><span class="mut">Mises en relation</span></a>
-   <a class="card stat" href="#/activity/commerce?onglet=partages"><b>${affActive}</b><span class="mut">Affiliations actives</span></a>
+  app.innerHTML = `<div class="dash-head row">
+    <div><p class="hello">Bonjour${name ? ', ' + esc(name) : ''} 👋</p><span class="tag">${roleLabel}</span></div>
+    <a class="dash-notif" href="#/notifications" aria-label="Notifications">${icon('bell')}${d.notifications_unread > 0 ? `<b>${d.notifications_unread > 99 ? '99+' : d.notifications_unread}</b>` : ''}</a>
   </div>
 
-  <h2>Accès rapide</h2>
-  <div class="grid">${QA.map(([i, l, h]) => `<a class="action" href="${h}"><span class="ico">${icon(i)}</span>${l}</a>`).join('')}</div>`;
+  <section class="dash-finance">
+    <div class="card hero"><small>Revenus disponibles</small><b>${fcfa(d.withdrawable)}</b>
+      <div class="row"><small>${d.gains_pending > 0 ? fcfa(d.gains_pending) + ' en attente' : 'Aucun gain en attente'}</small><a class="pill" href="#/wallet">Mon portefeuille</a></div>
+    </div>
+    <div class="dash-expenses card row"><div><span class="mut">Dépenses cumulées</span><b>${fcfa(spentTotal)}</b></div><a href="#/evolution">Voir le bilan →</a></div>
+  </section>
+
+  ${TODO.length ? `<h2>${pendingLabel}</h2><div class="dash-tasks">${TODO.map(([n, l, h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag">Traiter</span></a>`).join('')}</div>` : ''}
+
+  <section class="dash-section">
+    <div class="row"><h2>Opportunités à saisir</h2><a class="dash-more" href="#/opportunities">Tout explorer →</a></div>
+    ${picked.map(x => `<a class="card dash-opportunity" href="${x.h}${x.id}"><span class="tag${x.k === 'Recherche' ? ' s' : ''}">${x.k}</span><b>${esc(x.title)}</b><span class="mut">${x.i.filter(Boolean).map(esc).join(' · ') || 'Voir le détail'}</span></a>`).join('') || '<p class="card mut">Aucune opportunité pour le moment.</p>'}
+  </section>
+
+  <section class="dash-section">
+    <h2>Ma progression</h2>
+    <div class="grid3 dash-progress">
+      <a class="card stat" href="#/activity/pub"><span class="dash-metric-icon">${icon('file')}</span><b>${pubActive}</b><span class="mut">Activité · publications actives</span></a>
+      <a class="card stat" href="#/contacts"><span class="dash-metric-icon">${icon('contacts')}</span><b>${d.contacts}</b><span class="mut">Relations · mises en relation</span></a>
+      <a class="card stat" href="#/wallet"><span class="dash-metric-icon">${icon('wallet')}</span><b>${fcfa(gainsTotal)}</b><span class="mut">Résultats · gains cumulés</span></a>
+    </div>
+    <p class="dash-note">Votre progression se construit à travers votre activité, vos relations et vos résultats.</p>
+  </section>
+
+  <section class="dash-section">
+    <h2>Accès rapides</h2>
+    <div class="grid">${QA.map(([i, l, h]) => `<a class="action" href="${h}"><span class="ico">${icon(i)}</span>${l}</a>`).join('')}</div>
+  </section>`;
 }
 
 // ===== src/pages/community.js =====
