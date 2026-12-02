@@ -187,27 +187,11 @@ nav a.x{display:none}
 .pbar{height:8px;border-radius:99px;background:var(--tint);overflow:hidden}.pbar i{display:block;height:100%;border-radius:99px;background:var(--brand)}
 details.card summary{cursor:pointer;list-style:none}details.card summary::-webkit-details-marker{display:none}
 details.card[open] summary{margin-bottom:12px}
-
-/* ===== MESSAGERIE ===== */
-.msg-ico{margin-left:auto;position:relative;width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:var(--tint);color:var(--brand);text-decoration:none}
-.msg-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.msg-ico i{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font:700 .68rem/18px 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center;font-style:normal}
-.msg-peer{display:flex;gap:12px;align-items:center}
-.msg-av{width:44px;height:44px;font-size:1.1rem;border-radius:14px}
-.msg-body{min-width:0;flex:1}
-.msg-prev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.msg-list{display:flex;flex-direction:column;gap:8px;margin:12px 0}
-.msg-b{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);align-self:flex-start;word-break:break-word}
-.msg-b.mine{align-self:flex-end;background:var(--brand);color:#fff;border-color:transparent}
-.msg-b small{display:block;opacity:.7;font-size:.72rem;margin-top:4px}
-.msg-b .msg-flag{background:none;box-shadow:none;color:var(--mut);padding:0;margin:4px 0 0;font-size:.72rem;font-weight:700}
-.dlg textarea{margin:6px 0 10px}
-.dlg .full{margin:0 0 8px}
 </style>
 </head>
 <body>
 <div id="toast" role="status"></div>
-<header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><b>DropAffy</b><a id="msgLink" class="msg-ico" href="#/messages" aria-label="Messages"></a></header>
+<header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><b>DropAffy</b></header>
 <main id="app"><p class="card mut" aria-busy="true">Chargement…</p></main>
 <nav id="nav" aria-label="Navigation principale" hidden></nav>
 <script type="module">
@@ -325,8 +309,7 @@ const P = {
   link:'<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>',
-  alert:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
-  chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'};
+  alert:'<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'};
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n] || ''}</svg>`;
 const TABS = [['#/','Accueil','home'],['#/opportunities','Opportunités','compass'],['#/activity','Activité','briefcase'],['#/wallet','Portefeuille','wallet'],
   ['#/centrale','La Centrale','store',1],
@@ -358,78 +341,6 @@ async function q(p) {
     throw e;
   }
   return r.data;
-}
-
-// Envoi centralisé des demandes de mise en contact : protège les deux points d'entrée.
-async function sendContactRequest(payload) {
-  const activeMessage = 'Une demande active existe déjà pour cette publication. Consultez Mes activités.';
-  const {requester_id, recipient_id, source_type, source_id} = payload || {};
-  if (!requester_id || !recipient_id || !source_type || !source_id) {
-    toast('Impossible d’envoyer la demande : informations manquantes.');
-    throw new Error('contact_request_payload_invalid');
-  }
-
-  try {
-    const check = await sb.from('contact_requests').select('id')
-      .eq('requester_id', requester_id).eq('recipient_id', recipient_id)
-      .eq('source_type', source_type).eq('source_id', source_id)
-      .in('status', ['pending', 'accepted']).limit(1);
-    if (check.error) throw check.error;
-    if (check.data && check.data.length) {
-      toast(activeMessage);
-      return {sent:false, alreadyActive:true};
-    }
-
-    const result = await sb.from('contact_requests').insert(payload);
-    if (result.error) throw result.error;
-    toast('Demande envoyée.');
-    return {sent:true, alreadyActive:false, data:result.data};
-  } catch (e) {
-    if (e?.code === '23505' || /contact_requests_active_unique/i.test(e?.message || '') || /contact_requests_active_unique/i.test(e?.details || '')) {
-      toast(activeMessage);
-      return {sent:false, alreadyActive:true, conflict:true};
-    }
-    if (e?.code === 'PGRST301' || /jwt/i.test(e?.message || '')) {
-      toast('Session expirée : reconnectez-vous.');
-      await sb.auth.signOut();
-    } else {
-      toast(e?.message || 'Impossible d’envoyer la demande. Vérifiez votre connexion puis réessayez.');
-    }
-    throw e;
-  }
-}
-
-// Mise à jour contrôlée d'une demande : seul l'expéditeur peut annuler,
-// seul le destinataire peut accepter ou refuser. Le serveur doit confirmer la ligne modifiée.
-async function updateContactRequestStatus(id, status) {
-  const allowed = ['accepted', 'rejected', 'cancelled'];
-  if (!id || !allowed.includes(status)) {
-    toast('Action impossible : demande ou statut invalide.');
-    return false;
-  }
-  try {
-    let update = sb.from('contact_requests').update({status}).eq('id', id).eq('status', 'pending');
-    update = status === 'cancelled'
-      ? update.eq('requester_id', state.me.id)
-      : update.eq('recipient_id', state.me.id);
-    const result = await update.select('id,status');
-    if (result.error) throw result.error;
-    if (!result.data || result.data.length !== 1) {
-      toast('Action non appliquée : demande déjà traitée ou autorisation insuffisante. Actualisez la page ou contactez l’assistance.');
-      return false;
-    }
-    const labels = {accepted:'Demande acceptée.', rejected:'Demande refusée.', cancelled:'Demande annulée.'};
-    toast(labels[status]);
-    return true;
-  } catch (e) {
-    if (e?.code === 'PGRST301' || /jwt/i.test(e?.message || '')) {
-      toast('Session expirée : reconnectez-vous.');
-      await sb.auth.signOut();
-    } else {
-      toast(e?.message || 'Impossible de mettre à jour la demande. Vérifiez votre connexion et vos autorisations.');
-    }
-    return false;
-  }
 }
 
 // ===== Écrans pas encore disponibles =====
@@ -631,7 +542,10 @@ async function home() {
   const rejected = (co.rejected || 0) + (cs.rejected || 0) + (cp.rejected || 0) + (ct.rejected || 0);
   const adm = (a1.count || 0) + (a2.count || 0) + (a3.count || 0) + (a4.count || 0);
 
+  let affReqPending = 0;
+  try { affReqPending = ((await q(sb.rpc('list_affiliation_requests'))) || []).filter(x => x.status === 'pending').length; } catch (_) {}
   const TODO = [
+    [affReqPending, 'demande(s) d’affiliation à traiter', '#/activity/commerce?onglet=demandes'],
     [d.requests_pending, 'demande(s) de mise en relation', '#/activity/requests'],
     [d.leads_pending, 'demande(s) sur vos produits', '#/seller'],
     [rejected, 'publication(s) refusée(s) à corriger', '#/activity/pub'],
@@ -740,36 +654,19 @@ async function detail(type, id) {
   <p class="mut">Visible jusqu’au ${dt(r.expires_at)}${mine ? ' · Statut : ' + esc(r.status) : ''}</p>
   ${mine ? '<p class="card">Ceci est votre publication.</p>' : `<form id="cr" class="card"><label>Message (facultatif)<textarea id="m" rows="3"></textarea></label>
   <button class="full">Demander une mise en relation</button>
-  <p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form><button type="button" class="full alt" id="wr">Écrire à l’auteur</button>`}`;
-  if (!mine) document.getElementById('wr').onclick = () => msgOpenWith(r.user_id, type, id);
-  if (!mine) {
-    const form = document.getElementById('cr');
-    const submit = form.querySelector('button[type="submit"], button:not([type])');
-    let sending = false;
-    form.onsubmit = async e => {
-      e.preventDefault();
-      if (sending) return;
-      sending = true;
-      if (submit) { submit.disabled = true; submit.dataset.originalText = submit.textContent; submit.textContent = 'Envoi en cours…'; }
-      try {
-        const result = await sendContactRequest({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null});
-        if (result.sent) location.hash = '#/activity';
-      } catch (_) {
-        // Le message d'erreur est affiché par sendContactRequest.
-      } finally {
-        sending = false;
-        if (submit && document.body.contains(submit)) { submit.disabled = false; submit.textContent = submit.dataset.originalText || 'Demander une mise en relation'; }
-      }
-    };
-  }
+  <p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
+  if (!mine) document.getElementById('cr').onsubmit = async e => { e.preventDefault();
+    try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
+      toast('Demande envoyée.'); location.hash = '#/activity'; } catch (_) {} };
 }
 
 // ===== src/pages/contacts.js =====
 async function contacts(){
-  const cs = await q(sb.from('contacts').select('*').order('created_at',{ascending:false}));
-  const cards = await Promise.all((cs || []).map(c => contactCard(c.user_a === state.me.id ? c.user_b : c.user_a)));
-  app.innerHTML = `<h1>Contacts</h1><p class="mut">Les coordonnées restent visibles tant que la publication concernée est active (5 jours). Si elle est prolongée, elles réapparaissent.</p>`
-    + (cards.join('') || '<p class="card mut">Vos mises en relation validées apparaîtront ici avec les coordonnées.</p>');
+  const cs=await q(sb.from('contacts').select('*').order('created_at',{ascending:false}));
+  const rows=await Promise.all(cs.map(async c=>{const o=c.user_a===state.me.id?c.user_b:c.user_a;
+    const {data}=await sb.rpc('get_contact_details',{p_user_id:o});return data?.[0]}));
+  app.innerHTML=`<h1>Contacts</h1>`+(rows.filter(Boolean).map(r=>`<div class="card"><b>${esc(r.full_name)}</b> <span class="mut">${esc(r.professional_title||'')} ${esc(r.city||'')}</span><br>
+   <a class="btn" href="tel:${esc(r.phone)}">Appeler</a><a class="btn alt" href="https://wa.me/${esc(String(r.phone).replace(/\D/g,''))}">WhatsApp</a></div>`).join('')||'<p class="card mut">Vos mises en relation validées apparaîtront ici avec les coordonnées.</p>');
 }
 
 /* =========================================================================
@@ -818,12 +715,9 @@ async function activityHub() {
     const rows = (await q(sb.from(t).select('status').eq('user_id', me).limit(500))) || [];
     return by(rows);
   };
-
-  let sales = [];
-  try { sales = (await q(sb.rpc('list_sales', {p_view:'mine'}))) || []; } catch (_) {}
-
-  const [co, cs, cp, ct, reqRecvTotal, reqRecvPending, reqSentTotal, reqSentPending,
-    leadsNew, activeAffiliations, pendingAffiliations, due] = await Promise.all([
+  let ambassadorSales = [];
+  try { ambassadorSales = (await q(sb.rpc('list_ambassador_sales'))) || []; } catch (_) {}
+  const [co, cs, cp, ct, reqRecvTotal, reqRecvPending, reqSentTotal, reqSentPending, leadsNew, leadsAffValidated, due] = await Promise.all([
     mineStatus('offers'), mineStatus('searches'), mineStatus('properties'), mineStatus('transport_requests'),
     cnt('contact_requests', x => x.eq('recipient_id', me)),
     cnt('contact_requests', x => x.eq('recipient_id', me).eq('status', 'pending')),
@@ -831,10 +725,10 @@ async function activityHub() {
     cnt('contact_requests', x => x.eq('requester_id', me).eq('status', 'pending')),
     cnt('product_leads', x => x.eq('user_id', me).eq('kind', 'promote').eq('status', 'new')),
     cnt('affiliations', x => x.eq('affiliate_id', me).eq('status', 'active')),
-    cnt('affiliations', x => x.eq('affiliate_id', me).eq('status', 'pending')),
     dueInfo()
   ]);
-
+  let affReqPending = 0;
+  try { affReqPending = ((await q(sb.rpc('list_affiliation_requests'))) || []).filter(x => x.status === 'pending').length; } catch (_) {}
   const all = {};
   [co, cs, cp, ct].forEach(c => Object.entries(c).forEach(([k, v]) => { all[k] = (all[k] || 0) + v; }));
   const tot = total(all);
@@ -843,103 +737,46 @@ async function activityHub() {
   const rejectedPub = all.rejected || 0;
   const expiredPub = all.expired || 0;
   const donePub = all.fulfilled || 0;
-
-  const confirmedSales = sales.filter(x => x.status === 'validated');
-  const pendingSales = sales.filter(x => !['validated','rejected','cancelled','refunded'].includes(x.status));
-  const confirmedCommission = confirmedSales.reduce((n, x) => n + Number(x.affiliate_share || 0), 0);
-  const acceptedRelations = await cnt('contact_requests', x =>
-    x.or(`requester_id.eq.${me},recipient_id.eq.${me}`).eq('status', 'accepted'));
-
-  // Ne montrer comme action que ce qui demande réellement une intervention du membre.
   const todo = [
+    [affReqPending, 'demande(s) d’affiliation à traiter sur vos produits', '#/activity/commerce?onglet=demandes'],
+    [pendingPub, 'publication(s) en attente de validation', '#/activity/publications?statut=pending'],
     [reqRecvPending, 'demande(s) de relation reçue(s) à traiter', '#/activity/relations?onglet=recues&statut=pending'],
     [rejectedPub, 'publication(s) refusée(s) à corriger', '#/activity/publications?statut=rejected'],
-    [due.n, 'mise(s) en relation à régler (' + fcfa(due.sum) + ')', '#/activity/relations']
-  ].filter(x => x[0] > 0);
+    [due.n > 0 ? due.n : 0, 'mise(s) en relation à régler (' + fcfa(due.sum) + ')', '#/activity/relations'],
+    [ambassadorSales.length, 'vente(s) à traiter en tant qu’ambassadeur', '#/activity/ventes-ambassadeur']
+  ].filter(x => x[0] > 0).slice(0, 4);
 
-  const hasActivity = tot + reqRecvTotal + reqSentTotal + activeAffiliations +
-    pendingAffiliations + leadsNew + sales.length > 0;
+  const tiles = [
+    ['briefcase', 'Mes publications', '#/activity/publications', `${tot} au total · ${pendingPub} en attente`],
+    ['contacts', 'Mes mises en relation', '#/activity/relations', `${reqRecvTotal} reçue(s) · ${reqSentTotal} envoyée(s)`],
+    ['store', 'Mon espace commercial', '#/activity/commerce', `${leadsAffValidated} affiliation(s)`],
+    ['trend', 'Mes ventes', '#/activity/ventes', 'Commandes et commissions'],
+    ['megaphone', 'Mes campagnes', '#/activity/campagnes', 'DropAds — bientôt disponible']
+  ];
 
-  let next = null;
-  if (todo.length) {
-    const [n, label, href] = todo[0];
-    next = {title:'Votre prochaine action', text:`${n} ${label}.`, href, cta:'Voir et traiter'};
-  } else if (!hasActivity) {
-    next = {title:'Votre première étape', text:'Explorez les offres et les produits disponibles pour découvrir les possibilités de collaboration.', href:'#/opportunities', cta:'Découvrir les opportunités'};
-  } else if (!activeAffiliations && !pendingAffiliations && !leadsNew) {
-    next = {title:'Développez votre activité', text:'Découvrez les produits ouverts à l’affiliation et choisissez une offre qui vous correspond.', href:'#/centrale', cta:'Explorer La Centrale'};
-  } else if (!sales.length) {
-    next = {title:'Passez à l’étape suivante', text:'Continuez à développer vos relations et à promouvoir les produits auxquels vous êtes affilié.', href:'#/activity/commerce?onglet=partages', cta:'Voir mes affiliations'};
-  } else {
-    next = {title:'Suivez vos résultats', text:'Consultez le statut de vos commandes et l’évolution de vos commissions.', href:'#/activity/ventes', cta:'Consulter mes ventes'};
-  }
-
-  app.innerHTML = `<h1>Mes activités</h1>
-    <p class="mut" style="margin-top:-8px">Votre espace pour avancer dans le réseau : activité, relations et résultats.</p>
-    ${!hasActivity ? `
-      <div class="card">
-        <span class="tag">Bienvenue</span>
-        <h2 style="margin:8px 0">Votre réseau commence ici.</h2>
-        <p class="mut">Découvrez les offres, développez des relations et explorez les possibilités de collaboration sur DropAffy. Vous pouvez commencer par une seule action.</p>
-        <a class="btn full" href="#/opportunities">${esc(next.cta)} →</a>
-      </div>
-      <h2>Comment commencer ?</h2>
-      <div class="card"><b>1. Explorez les opportunités</b><p class="mut">Parcourez les offres et les produits disponibles.</p></div>
-      <div class="card"><b>2. Créez des relations</b><p class="mut">Demandez une mise en relation lorsque vous souhaitez échanger avec un membre.</p></div>
-      <div class="card"><b>3. Développez votre activité</b><p class="mut">Rejoignez une offre en affiliation, partagez-la et suivez vos résultats.</p></div>
-    ` : `
-      <div class="card">
-        <div class="act-head"><b>Votre progression</b><span class="tag">En évolution</span></div>
-        <div class="act-grid">
-          <div class="card act-tile">
-            <span class="ico">${icon('briefcase')}</span><b>Activité</b>
-            <span class="act-num">${tot + activeAffiliations}</span>
-            <span class="mut">Publications et affiliations actives</span>
-          </div>
-          <div class="card act-tile">
-            <span class="ico">${icon('contacts')}</span><b>Relations</b>
-            <span class="act-num">${acceptedRelations}</span>
-            <span class="mut">Mises en relation acceptées</span>
-          </div>
-          <div class="card act-tile">
-            <span class="ico">${icon('trend')}</span><b>Résultats</b>
-            <span class="act-num">${confirmedSales.length}</span>
-            <span class="mut">Ventes confirmées</span>
-          </div>
-        </div>
-        <p class="mut" style="margin:10px 0 0">Commissions confirmées : <b>${fcfa(confirmedCommission)}</b>. Les ventes non confirmées ne sont pas comptées comme des gains acquis.</p>
-      </div>
-      ${next ? `<div class="card">
-        <span class="tag s">À suivre</span><b style="display:block;margin:8px 0 4px">${esc(next.title)}</b>
-        <p class="mut">${esc(next.text)}</p>
-        <a class="btn full" href="${next.href}">${esc(next.cta)} →</a>
-      </div>` : ''}
-      <h2>Mes espaces</h2>
-      <div class="act-grid">
-        <a class="card act-tile" href="#/activity/publications"><span class="ico">${icon('briefcase')}</span><b>Mes publications</b><span class="mut">${tot} au total · ${pendingPub} en attente de validation</span></a>
-        <a class="card act-tile" href="#/activity/relations"><span class="ico">${icon('contacts')}</span><b>Mes mises en relation</b><span class="mut">${reqRecvTotal} reçue(s) · ${reqSentTotal} envoyée(s)</span></a>
-        <a class="card act-tile" href="#/activity/commerce?onglet=partages"><span class="ico">${icon('store')}</span><b>Mes affiliations</b><span class="mut">${activeAffiliations} active(s) · ${pendingAffiliations} en attente</span></a>
-        <a class="card act-tile" href="#/activity/ventes"><span class="ico">${icon('trend')}</span><b>Mes ventes</b><span class="mut">${confirmedSales.length} confirmée(s) · ${pendingSales.length} en cours</span></a>
-      </div>
-      ${pendingPub ? `<p class="mut">Vous avez ${pendingPub} publication(s) en attente de validation. Vous serez informé dès qu’une décision sera prise.</p>` : ''}
-    `}
+  app.innerHTML = `<h1>Mon activité</h1>
+    <p class="mut" style="margin-top:-8px">Suivi de vos publications, relations, opérations commerciales et transactions.</p>
+    ${todo.length ? `<h2>À traiter</h2>${todo.map(([n, l, h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag s">Traiter</span></a>`).join('')}` : ''}
+    <h2>Tableau de bord</h2>
+    <div class="grid">
+      <a class="card stat" href="#/activity/publications"><b>${approvedPub}</b><span class="mut">Publications publiées</span></a>
+      <a class="card stat" href="#/activity/publications?statut=pending"><b>${pendingPub}</b><span class="mut">Publications en attente</span></a>
+      <a class="card stat" href="#/activity/relations?onglet=recues"><b>${reqRecvTotal}</b><span class="mut">Demandes reçues (total)</span></a>
+      <a class="card stat" href="#/activity/relations?onglet=recues&statut=pending"><b>${reqRecvPending}</b><span class="mut">Demandes reçues en attente</span></a>
+      <a class="card stat" href="#/activity/relations?onglet=envoyees"><b>${reqSentTotal}</b><span class="mut">Demandes envoyées (total)</span></a>
+      <a class="card stat" href="#/activity/relations?onglet=envoyees&statut=pending"><b>${reqSentPending}</b><span class="mut">Demandes envoyées en attente</span></a>
+      <a class="card stat" href="#/activity/commerce?onglet=partages"><b>${leadsAffValidated}</b><span class="mut">Affiliations actives</span></a>
+    </div>
+    <h2>Explorer</h2>
+    <div class="grid">${tiles.map(([i, l, h, d]) => `<a class="card act-tile" href="${h}"><span class="ico">${icon(i)}</span><b>${esc(l)}</b><span class="mut">${esc(d)}</span></a>`).join('')}</div>
+    <h2>Récapitulatif publications</h2>
+    <div class="card"><div class="row"><span>En attente</span><b>${pendingPub}</b></div>
+      <div class="row"><span>Publiées</span><b>${approvedPub}</b></div>
+      <div class="row"><span>Refusées</span><b>${rejectedPub}</b></div>
+      <div class="row"><span>Expirées</span><b>${expiredPub}</b></div>
+      <div class="row"><span>Satisfaites / clôturées</span><b>${donePub}</b></div></div>
     ${due.n ? dueCard(due) : ''}`;
   bindPay(activityHub);
-}
-
-const waLink = p => 'https://wa.me/' + String(p || '').replace(/\D/g, '');
-async function contactCard(userId) {
-  try {
-    const [d, v] = await Promise.all([
-      sb.rpc('get_contact_details', {p_user_id:userId}),
-      sb.rpc('contact_visible_until', {p_user_id:userId})
-    ]);
-    const c = d.data && d.data[0];
-    if (d.error || !c) return '<div class="card" style="box-shadow:none;margin:8px 0 0;padding:12px"><span class="tag s">Expirée</span><p class="mut" style="margin:6px 0 0">Les coordonnées ne sont plus affichées car la publication a expiré. Elles réapparaîtront si elle est prolongée.</p></div>';
-    return `<div class="card" style="box-shadow:none;margin:8px 0 0;padding:12px"><b>${esc(c.full_name)}</b> <span class="mut">${esc([c.professional_title, c.city].filter(Boolean).join(' · '))}</span><br>
-      <span class="mut">Visible jusqu’au ${v.data ? dt(v.data) : '—'}</span><br>
-      <a class="btn" href="tel:${esc(c.phone)}">Appeler ${esc(c.phone)}</a><a class="btn alt" href="${waLink(c.phone)}" target="_blank" rel="noopener">WhatsApp</a></div>`;
-  } catch (_) { return ''; }
 }
 
 // --- A. Mes publications ---
@@ -996,18 +833,13 @@ async function activityRelations(onglet, statut) {
       <span class="mut">${dt(r.created_at)}</span>
       <p style="margin:6px 0">${esc(r.message || '(sans message)')}</p>
       ${r.status === 'pending' ? (rec ? `<button data-a="accepted" data-i="${r.id}">Accepter</button><button class="alt" data-a="rejected" data-i="${r.id}">Refuser</button>` : `<button class="alt" data-a="cancelled" data-i="${r.id}">Annuler</button>`) : ''}
-      ${r.status === 'accepted' ? `<div data-ct="${rec ? r.requester_id : r.recipient_id}"><p class="mut">Chargement des coordonnées…</p></div>` : ''}
     </div>`; }).join('') || `<div class="card act-empty"><b>Aucune demande ${isRecv ? 'reçue' : 'envoyée'}${statut ? ' dans ce statut' : ''}.</b>${isRecv ? 'Les demandes de mise en relation qui vous sont adressées apparaîtront ici.' : 'Vos demandes de mise en relation apparaîtront ici.'}</div>`}</div>`;
   bindPay(() => activityRelations(onglet, statut));
-  app.querySelectorAll('[data-ct]').forEach(async el => { el.innerHTML = await contactCard(el.dataset.ct); });
   app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => activityRelations(b.dataset.o, statut));
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activityRelations(onglet, b.dataset.f));
   app.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
     if (b.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
-    b.disabled = true;
-    const updated = await updateContactRequestStatus(b.dataset.i, b.dataset.a);
-    if (updated) await activityRelations(onglet, statut);
-    else if (document.body.contains(b)) b.disabled = false;
+    try { await q(sb.from('contact_requests').update({status:b.dataset.a}).eq('id', b.dataset.i)); activityRelations(onglet, statut); } catch (_) {}
   });
 }
 
@@ -1031,7 +863,7 @@ async function activityCommerce(onglet) {
        || `<div class="card act-empty"><b>Aucune demande de contact.</b>Les demandes adressées à vos produits apparaîtront ici.</div>`);
   } else if (onglet === 'demandes') {
     const rows = (await q(sb.rpc('list_affiliation_requests'))) || [];
-    const L = {pending:'En attente', active:'Active', refused:'Refusée', ended:'Terminée'};
+    const L = {pending:'En attente', active:'Active', refused:'Refusée', ended:'Terminée', withdrawn:'Retirée'};
     body = `<p class="mut">Membres qui demandent à promouvoir vos produits.</p>` + (rows.map(x => `<div class="card"><div class="row"><b>${esc(x.affiliate_name)}</b><span class="act-status ${x.status === 'active' ? 'fulfilled' : x.status === 'refused' ? 'rejected' : 'pending'}">${esc(L[x.status] || x.status)}</span></div>
       <span class="mut">${esc(x.product_title)} · ${dt(x.created_at)} · ${x.active_count}/${x.quota} affiliés${x.active_count >= x.quota ? ' (quota atteint)' : ''}</span>
       ${x.status === 'pending' ? `<div><button data-d="1" data-i="${x.id}">Accepter</button><button class="alt" data-d="0" data-i="${x.id}">Refuser</button></div>` : ''}</div>`).join('')
@@ -1039,7 +871,9 @@ async function activityCommerce(onglet) {
   } else {
     const rows = (await q(sb.from('affiliations').select('id,status,product_id,products(title),created_at').eq('affiliate_id', me).in('status', ['active','pending']).order('created_at', {ascending:false}).limit(50))) || [];
     body = `<p class="mut">Produits pour lesquels vous êtes affilié (commission à 85 %).</p>` +
-      (rows.map(x => `<a class="card row" href="#/product/${esc(x.product_id)}"><span>${esc(x.products?.title || 'Produit')}</span><span class="act-status ${x.status === 'active' ? 'fulfilled' : 'pending'}">${x.status === 'active' ? 'Active' : 'En attente'}</span></a>`).join('')
+      (rows.map(x => x.status === 'pending'
+  ? `<div class="card"><div class="row"><a href="#/product/${esc(x.product_id)}">${esc(x.products?.title || 'Produit')}</a><span class="act-status pending">En attente</span></div><button class="alt" data-cancel="${esc(x.id)}">Annuler ma demande</button></div>`
+  : `<a class="card row" href="#/product/${esc(x.product_id)}"><span>${esc(x.products?.title || 'Produit')}</span><span class="act-status fulfilled">Active</span></a>`).join('')
        || `<div class="card act-empty"><b>Aucun produit partagé.</b>Vos affiliations apparaîtront ici.</div>`);
   }
 
@@ -1057,65 +891,27 @@ async function activityCommerce(onglet) {
   app.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { const ok = b.dataset.d === '1';
     if (!ok && !await askConfirm('Refuser cette demande ?', {ok:'Refuser', danger:true})) return;
     try { await q(sb.rpc('decide_affiliation', {p_affiliation_id:b.dataset.i, p_accept:ok, p_reason:null})); toast(ok ? 'Affiliation acceptée.' : 'Demande refusée.'); activityCommerce('demandes'); } catch (_) {} });
+  app.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
+    if (!await askConfirm('Annuler votre demande d’affiliation ?', {ok:'Annuler la demande', cancel:'Garder', danger:true})) return;
+    try { await q(sb.rpc('cancel_affiliation', {p_affiliation_id:b.dataset.cancel})); toast('Demande annulée.'); activityCommerce('partages'); } catch (_) {}
+  });
 }
 
 // --- E. Mes ventes ---
 async function activitySales(statut) {
   const rows = (await q(sb.rpc('list_sales', {p_view:'mine'}))) || [];
-  let dashboard = null;
-  try { dashboard = await q(sb.rpc('member_dashboard')); } catch (_) {}
-  const labels = {declared:'Déclarée', paid:'Payée', confirmed:'Confirmée', admin_validated:'Contrôle administratif terminé', validated:'Confirmée', rejected:'Refusée', cancelled:'Annulée', refunded:'Remboursée'};
-  const filters = [['','Toutes'], ['declared','Déclarées'], ['paid','Payées'], ['confirmed','Confirmées'], ['admin_validated','Contrôle administratif'], ['validated','Confirmées'], ['cancelled','Annulées']];
+  const labels = {declared:'Déclarée', paid:'Payée', confirmed:'Confirmée', admin_validated:'Contrôle administratif terminé · en attente ambassadeur', validated:'Validée', rejected:'Refusée', cancelled:'Annulée', refunded:'Remboursée'};
+  const filters = [['','Toutes'], ['declared','Déclarées'], ['paid','Payées'], ['confirmed','Confirmées'], ['validated','Validées'], ['cancelled','Annulées']];
   const list = rows.filter(x => !statut || x.status === statut);
-  const confirmed = rows.filter(x => x.status === 'validated');
-  const pending = rows.filter(x => !['validated','rejected','cancelled','refunded'].includes(x.status));
-  const confirmedAmount = confirmed.reduce((n, x) => n + Number(x.affiliate_share || 0), 0);
-  const pendingAmount = pending.reduce((n, x) => n + Number(x.affiliate_share || 0), 0);
-  const withdrawable = Number(dashboard?.withdrawable || 0);
-
-  app.innerHTML = `<a class="act-crumb" href="#/activity">← Mes activités</a><h1>Mes ventes</h1>
-    ${rows.length ? `
-      <div class="card">
-        <span class="mut">Commissions confirmées</span>
-        <div class="act-num" style="font-size:1.8rem">${fcfa(confirmedAmount)}</div>
-        <div class="act-grid" style="margin-top:12px">
-          <div><b>${fcfa(pendingAmount)}</b><br><span class="mut">En attente de confirmation</span></div>
-          <div><b>${fcfa(withdrawable)}</b><br><span class="mut">Disponibles au retrait</span></div>
-        </div>
-        <p class="mut" style="margin:12px 0 0">Une commission en attente n’est pas encore un gain acquis. Les gains disponibles au retrait sont calculés séparément dans votre portefeuille.</p>
-        <a class="btn alt full" href="#/wallet">Ouvrir mon portefeuille</a>
-      </div>
-    ` : `
-      <div class="card act-empty">
-        <span class="ico" style="margin:0 auto 12px">${icon('trend')}</span>
-        <h2 style="margin:0 0 8px">Vos premières ventes commencent ici.</h2>
-        <p class="mut">Choisissez un produit ouvert à l’affiliation, faites-le connaître grâce à votre lien personnel ou enregistrez une commande assistée pour un client.</p>
-        <a class="btn full" href="#/centrale">Trouver un produit à promouvoir →</a>
-      </div>
-      <h2>Comment gagner une commission ?</h2>
-      <div class="card"><b>1. Choisissez un produit</b><p class="mut">Sélectionnez une offre ouverte à l’affiliation.</p></div>
-      <div class="card"><b>2. Promouvez-le</b><p class="mut">Partagez votre lien personnel ou enregistrez une commande assistée pour un client.</p></div>
-      <div class="card"><b>3. DropAffy vérifie la vente</b><p class="mut">La vente est confirmée après vérification du paiement et selon le circuit de validation prévu.</p></div>
-      <div class="card"><b>4. Suivez votre commission</b><p class="mut">Après confirmation, votre commission est enregistrée. Les gains retirables sont consultables dans votre portefeuille.</p><a href="#/wallet">Voir mon portefeuille →</a></div>
-    `}
-    ${rows.length ? `
-      <h2>Historique des ventes</h2>
-      <div class="act-filters">${filters.map(([k,l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
-      ${list.map(x => {
-        const valid = x.status === 'validated';
-        const closed = ['rejected','cancelled','refunded'].includes(x.status);
-        const cls = valid ? 'fulfilled' : closed ? 'rejected' : 'pending';
-        const customer = x.customer_name ?? x.customer ?? x.client_name ?? '';
-        const commissionLabel = valid ? 'Commission confirmée' : closed ? 'Commission non acquise' : 'Commission potentielle · en attente';
-        return `<div class="card">
-          <div class="row"><b>${esc(x.title || x.product_title || 'Produit')}</b><span class="act-status ${cls}">${esc(labels[x.status] || x.status || '—')}</span></div>
-          <p class="mut">Quantité : ${esc(x.quantity ?? 0)} · Montant : ${fcfa(x.amount)}<br>Client : ${esc(customer)}<br>${dt(x.created_at)}</p>
-          <b>${fcfa(x.affiliate_share)}</b><br><span class="mut">${commissionLabel}</span>
-          ${x.reject_reason ? `<p class="mut">Motif : ${esc(x.reject_reason)}</p>` : ''}
-        </div>`;
-      }).join('') || `<div class="card act-empty"><b>Aucune vente dans cette catégorie.</b>Choisissez un autre filtre pour consulter vos opérations.</div>`}
-    ` : ''}
-    `;
+  app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mes ventes</h1>
+    <div class="act-filters">${filters.map(([k,l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
+    ${list.map(x => { const valid = x.status === 'validated'; const cls = valid ? 'fulfilled' : ['rejected','cancelled','refunded'].includes(x.status) ? 'rejected' : 'pending';
+      const customer = x.customer_name ?? x.customer ?? x.client_name ?? '';
+      return `<div class="card"><div class="row"><b>${esc(x.title || x.product_title || 'Produit')}</b><span class="act-status ${cls}">${esc(labels[x.status] || x.status || '—')}</span></div>
+        <p class="mut">Quantité : ${esc(x.quantity ?? 0)} · Montant : ${fcfa(x.amount)}<br>Client : ${esc(customer)}<br>${dt(x.created_at)}</p>
+        <b>Commission : ${fcfa(x.affiliate_share)}</b> <span class="mut">${valid ? '(créditée au portefeuille)' : '(en attente de validation)'}</span>
+        ${x.reject_reason ? `<p class="mut">Motif : ${esc(x.reject_reason)}</p>` : ''}</div>`;
+    }).join('') || `<div class="card act-empty"><b>Aucune vente.</b>Vos commandes apparaîtront ici.</div>`}`;
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activitySales(b.dataset.f));
 }
 
@@ -1601,249 +1397,9 @@ async function centraleProduct(id) {
   }
 }
 
-// ===== src/pages/messages.js =====
-// Messagerie interne : découverte et négociation préliminaire. Ne remplace pas la mise en contact officielle (contact_requests / contacts).
-const MSG_PRESETS = ['Bonjour, votre annonce m’intéresse.', 'Est-ce toujours disponible ?', 'Pouvez-vous m’en dire plus ?', 'Merci, je reviens vers vous.'];
-const MSG_REASONS = {contact_exchange:'Échange de coordonnées', off_platform_meeting:'Rencontre hors plateforme', harassment:'Harcèlement', scam_suspicion:'Suspicion d’arnaque', other:'Autre'};
-let msgChan = null, msgPoll = null, msgOpenId = null, msgBadgeChan = null, msgLastRefresh = 0;
-const msgUnread = new Set();
-const msgKey = id => 'dropaffy.msgSeen.' + (state.me ? state.me.id : '') + '.' + id;
-const msgSeenGet = id => { try { return localStorage.getItem(msgKey(id)) || ''; } catch (_) { return ''; } };
-const msgSeenSet = (id, t) => { try { localStorage.setItem(msgKey(id), t); } catch (_) {} };
-document.getElementById('msgLink').innerHTML = icon('chat') + '<i id="msgBadge" hidden></i>';
-
-function msgStop() {
-  if (msgChan) { sb.removeChannel(msgChan); msgChan = null; }
-  clearInterval(msgPoll); msgPoll = null; msgOpenId = null;
-}
-function msgReset() {
-  msgStop();
-  if (msgBadgeChan) { sb.removeChannel(msgBadgeChan); msgBadgeChan = null; }
-  msgUnread.clear(); msgBadge();
-}
-function msgBadge() {
-  const b = document.getElementById('msgBadge'); if (!b) return;
-  const n = msgUnread.size; b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n);
-}
-async function msgLastByConv(ids) {
-  const out = {};
-  if (!ids.length) return out;
-  const r = await sb.from('messages').select('conversation_id,sender_id,content,created_at').in('conversation_id', ids).order('created_at', {ascending:false}).limit(200);
-  (r.data || []).forEach(m => { if (!out[m.conversation_id]) out[m.conversation_id] = m; });
-  return out;
-}
-const msgIsUnread = (id, last) => !!last && last.sender_id !== state.me.id && Date.parse(last.created_at) > (Date.parse(msgSeenGet(id)) || 0);
-async function msgRefreshBadge(force) {
-  if (!state.me || (!force && Date.now() - msgLastRefresh < 15000)) return;
-  msgLastRefresh = Date.now();
-  try {
-    const r = await sb.from('conversations').select('id,user_a,user_b').order('last_message_at', {ascending:false}).limit(50);
-    const mine = (r.data || []).filter(c => c.user_a === state.me.id || c.user_b === state.me.id);
-    const last = await msgLastByConv(mine.map(c => c.id));
-    msgUnread.clear();
-    mine.forEach(c => { if (c.id !== msgOpenId && msgIsUnread(c.id, last[c.id])) msgUnread.add(c.id); });
-    msgBadge();
-  } catch (_) {}
-}
-function msgBadgeChannel() {
-  if (msgBadgeChan || !state.me) return;
-  msgBadgeChan = sb.channel('msg-badge').on('postgres_changes', {event:'INSERT', schema:'public', table:'messages'}, p => {
-    const m = p.new; if (!m || !state.me || m.sender_id === state.me.id || m.conversation_id === msgOpenId) return;
-    msgUnread.add(m.conversation_id); msgBadge();
-  }).subscribe();
-}
-
-// Ouvre (ou crée) la conversation avec un membre, éventuellement depuis une publication.
-async function msgOpenWith(otherId, srcType, srcId) {
-  if (!state.me || !otherId || otherId === state.me.id) return;
-  const [a, b] = [state.me.id, otherId].sort();
-  try {
-    let c = await q(sb.from('conversations').select('id').eq('user_a', a).eq('user_b', b).maybeSingle());
-    if (!c) c = await q(sb.from('conversations').insert({user_a:a, user_b:b, created_by:state.me.id, related_source_type:srcType || null, related_source_id:srcId || null}).select('id').single());
-    location.hash = '#/messages/' + c.id;
-  } catch (_) {}
-}
-
-function msgReasonDialog() {
-  return new Promise(resolve => {
-    const ov = document.createElement('div'); ov.className = 'dlg-ov';
-    ov.innerHTML = '<div class="dlg" role="dialog" aria-modal="true"><b>Signaler ce message</b><p>Pourquoi signalez-vous ce message ? L’administration l’examinera.</p>' +
-      Object.entries(MSG_REASONS).map(([k, l]) => `<button type="button" class="alt full" data-r="${k}">${esc(l)}</button>`).join('') +
-      '<textarea rows="2" maxlength="500" placeholder="Précision (facultatif)" aria-label="Précision facultative"></textarea><button type="button" class="alt full" data-c="1">Annuler</button></div>';
-    const done = v => { ov.remove(); resolve(v); };
-    ov.addEventListener('click', e => {
-      const b = e.target.closest('button');
-      if (e.target === ov || (b && b.dataset.c)) return done(null);
-      if (b && b.dataset.r) done({reason:b.dataset.r, details:ov.querySelector('textarea').value.trim()});
-    });
-    document.body.appendChild(ov);
-  });
-}
-
-async function messages(id) {
-  msgStop();
-  if (id) return msgThread(id);
-  return msgList();
-}
-
-async function msgList() {
-  const all = await q(sb.from('conversations').select('id,user_a,user_b,status,last_message_at').order('last_message_at', {ascending:false}).limit(50));
-  const mine = (all || []).filter(c => c.user_a === state.me.id || c.user_b === state.me.id);
-  const peers = {};
-  try { ((await q(sb.rpc('list_my_conversation_peers'))) || []).forEach(p => { peers[p.conversation_id] = p; }); } catch (_) {}
-  const last = await msgLastByConv(mine.map(c => c.id));
-  msgUnread.clear(); mine.forEach(c => { if (msgIsUnread(c.id, last[c.id])) msgUnread.add(c.id); }); msgBadge();
-  app.innerHTML = '<h1>Messages</h1>' + (mine.length ? mine.map(c => {
-    const p = peers[c.id] || {}, l = last[c.id], un = msgUnread.has(c.id);
-    return `<a class="card ${un ? 'unread' : ''}" href="#/messages/${esc(c.id)}"><div class="msg-peer"><span class="avatar msg-av">${esc((p.peer_name || '?').trim().charAt(0).toUpperCase())}</span>
-      <div class="msg-body"><div class="row"><b>${esc(p.peer_name || 'Membre')}</b><span class="mut">${l ? dt(l.created_at) : ''}</span></div>
-      <span class="mut">${esc(p.peer_title || '')}</span>
-      <div class="mut msg-prev">${l ? esc((l.sender_id === state.me.id ? 'Vous : ' : '') + l.content) : 'Aucun message'}</div></div></div>${c.status === 'closed' ? '<span class="tag s">Fermée</span>' : ''}</a>`;
-  }).join('') : `<div class="card act-empty"><b>Aucune conversation pour le moment.</b><p class="mut">Ouvrez une publication et touchez « Écrire à l’auteur » pour démarrer un échange.</p><a class="btn" href="#/opportunities">Voir les opportunités</a></div>`);
-}
-
-async function msgContactBlock(conv, peerId) {
-  const box = document.getElementById('mcontact'); if (!box) return;
-  const me = state.me.id, t = conv.related_source_type, sid = conv.related_source_id;
-  const fallback = () => { box.innerHTML = `<div class="card"><b>Mise en contact officielle</b><p class="mut">Pour obtenir les coordonnées d’un membre, passez par l’une de ses publications : touchez « Demander une mise en contact » sur la fiche concernée.</p><a class="btn alt" href="#/opportunities">Voir les opportunités</a></div>`; };
-  try {
-    if (!TBL[t] || !sid) return fallback();
-    const pub = (await sb.from(TBL[t]).select('id,user_id,title,status,expires_at').eq('id', sid).maybeSingle()).data;
-    if (!pub || (pub.user_id !== me && pub.user_id !== peerId)) return fallback();
-    const iOwn = pub.user_id === me;
-    const pubActive = pub.status === 'approved' && !!pub.expires_at && new Date(pub.expires_at) > new Date();
-    const ex = (await sb.from('contact_requests').select('id,status,requester_id,recipient_id').eq('source_type', t).eq('source_id', sid).in('requester_id', [me, peerId]).in('recipient_id', [me, peerId]).order('created_at', {ascending:false}).limit(1)).data || [];
-    const rq = ex[0];
-    const head = `<span class="tag">${esc(LBL[t])}</span><b>${esc(pub.title)}</b>`;
-    let body = '';
-    if (!rq) {
-      body = iOwn ? '<p class="mut">Ce membre peut vous adresser une demande officielle de mise en contact depuis cette conversation. Vous la retrouverez ici.</p>'
-        : '<p class="mut">Pour obtenir les coordonnées de l’auteur, passez par la mise en contact officielle. Vous ne payez rien à ce stade.</p><button class="full" id="mcr">Demander une mise en contact</button>';
-    } else if (rq.status === 'pending') {
-      body = iOwn ? '<p class="mut">Ce membre souhaite obtenir vos coordonnées. Vous pouvez accepter ou refuser.</p><button id="mac" data-a="accepted">Accepter</button><button class="alt" id="mre" data-a="rejected">Refuser</button>'
-        : '<p class="mut">Demande envoyée, en attente de réponse de l’auteur.</p><button class="alt full" id="mca">Annuler la demande</button>';
-    } else if (rq.status === 'accepted') {
-      body = '<div id="mct"><p class="mut">Chargement des coordonnées…</p></div>';
-    } else if (rq.status === 'rejected' || rq.status === 'cancelled') {
-      const statusText = rq.status === 'rejected' ? 'La demande a été refusée.' : 'La demande a été annulée.';
-      const canRetry = rq.requester_id === me && !iOwn && pubActive;
-      body = `<p class="mut">${statusText}</p>` + (canRetry
-        ? '<p class="mut">La publication est toujours active. Vous pouvez envoyer une nouvelle demande de mise en contact.</p><button class="full" id="mcr">Demander une mise en contact</button>'
-        : (!pubActive ? '<p class="mut">Cette publication n’est plus active : une nouvelle demande n’est pas possible ici.</p>' : ''));
-    } else {
-      body = `<p class="mut">${rq.status === 'rejected' ? 'La demande a été refusée.' : 'La demande a été annulée.'}</p>`;
-    }
-    box.innerHTML = `<div class="card">${head}${body}</div>`;
-    const mct = document.getElementById('mct'); if (mct) mct.innerHTML = await contactCard(peerId);
-    const redo = () => msgContactBlock(conv, peerId);
-    const b = document.getElementById('mcr');
-    if (b) {
-      let sending = false;
-      b.onclick = async () => {
-        if (sending) return;
-        sending = true;
-        b.disabled = true;
-        try {
-          if (!await askConfirm('Envoyer une demande officielle de mise en contact à l’auteur de cette publication ?', {title:'Mise en contact', ok:'Envoyer'})) return;
-          const result = await sendContactRequest({requester_id:me, recipient_id:peerId, source_type:t, source_id:sid, message:null});
-          if (result.sent || result.alreadyActive) redo();
-        } catch (_) {
-          // Le message d'erreur est affiché par sendContactRequest.
-        } finally {
-          sending = false;
-          if (document.body.contains(b)) b.disabled = false;
-        }
-      };
-    }
-    ['mac', 'mre'].forEach(i => { const x = document.getElementById(i); if (x) x.onclick = async () => {
-      if (x.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
-      x.disabled = true;
-      if (await updateContactRequestStatus(rq.id, x.dataset.a)) redo();
-      else if (document.body.contains(x)) x.disabled = false;
-    }; });
-    const c = document.getElementById('mca');
-    if (c) c.onclick = async () => {
-      c.disabled = true;
-      if (await updateContactRequestStatus(rq.id, 'cancelled')) redo();
-      else if (document.body.contains(c)) c.disabled = false;
-    };
-  } catch (_) {}
-}
-
-async function msgThread(id) {
-  const my = state.me.id;
-  const conv = await q(sb.from('conversations').select('*').eq('id', id).maybeSingle());
-  if (!conv) { app.innerHTML = '<a href="#/messages">← Messages</a><p class="card">Conversation introuvable.</p>'; return; }
-  const part = conv.user_a === my || conv.user_b === my;
-  const peerId = conv.user_a === my ? conv.user_b : conv.user_a;
-  let peer = null;
-  try { peer = (((await q(sb.rpc('list_my_conversation_peers'))) || []).find(p => p.conversation_id === id)) || null; } catch (_) {}
-  msgOpenId = id; msgUnread.delete(id); msgBadge();
-  const name = peer ? peer.peer_name : (part ? 'Membre' : 'Conversation entre membres');
-  const pubs = peer ? `<span class="tag">${peer.peer_publications} publication${peer.peer_publications > 1 ? 's' : ''} active${peer.peer_publications > 1 ? 's' : ''}</span>` : '';
-  const canWrite = part && conv.status === 'active';
-  app.innerHTML = `<a href="#/messages">← Messages</a>
-    <div class="card"><div class="msg-peer"><span class="avatar msg-av">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>
-      <div class="msg-body"><b>${esc(name)}</b><br><span class="mut">${esc(peer ? (peer.peer_title || '') : '')}</span><div>${pubs}</div></div></div></div>
-    <div class="ct-banner">${icon('info')}<span>Ne partagez pas vos coordonnées ni de rendez-vous ici : utilisez la mise en contact officielle DropAffy.</span></div>
-    <div id="mcontact"></div>
-    <div class="msg-list" id="mlist" aria-live="polite"></div>
-    ${canWrite ? `<div class="chips" id="mpre">${MSG_PRESETS.map(t => `<button type="button" class="alt btn" data-p="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-      <form id="mform" class="card"><label>Votre message<textarea id="mtext" rows="3" maxlength="3000" required></textarea></label><button class="full">Envoyer</button></form>`
-      : `<p class="card mut">${part ? 'Cette conversation a été fermée.' : 'Consultation en lecture seule.'}</p>`}`;
-  if (part) msgContactBlock(conv, peerId);
-
-  let first = true;
-  const reload = async () => {
-    if (msgOpenId !== id) return;
-    const r = await sb.from('messages').select('id,sender_id,content,moderation_status,created_at').eq('conversation_id', id).order('created_at', {ascending:false}).limit(100);
-    const box = document.getElementById('mlist');
-    if (r.error || !box || msgOpenId !== id) return;
-    const rows = r.data.reverse();
-    box.innerHTML = rows.map(m => {
-      const mine = m.sender_id === my, hid = m.moderation_status !== 'visible';
-      return `<div class="msg-b ${mine ? 'mine' : ''}"><span ${hid ? 'class="mut"' : ''}>${esc(m.content).replace(/\n/g, '<br>')}</span>
-        <small>${dt(m.created_at)}${hid ? ' · masqué par la modération' : ''}</small>
-        ${!mine && part && !hid ? `<button type="button" class="msg-flag" data-flag="${esc(m.id)}">Signaler</button>` : ''}</div>`;
-    }).join('') || '<p class="card mut">Aucun message. Écrivez le premier.</p>';
-    if (rows.length) msgSeenSet(id, rows[rows.length - 1].created_at);
-    box.querySelectorAll('[data-flag]').forEach(b => b.onclick = async () => {
-      const x = await msgReasonDialog(); if (!x) return;
-      const e = (await sb.from('message_flags').insert({message_id:b.dataset.flag, conversation_id:id, reporter_id:my, reason:x.reason, details:x.details || null})).error;
-      toast(e ? (e.code === '23505' ? 'Vous avez déjà signalé ce message.' : 'Signalement impossible. Réessayez.') : 'Signalement envoyé à l’administration.');
-    });
-    if (first) { first = false; window.scrollTo({top:document.body.scrollHeight}); }
-  };
-  await reload();
-
-  if (canWrite) {
-    document.querySelectorAll('#mpre [data-p]').forEach(b => b.onclick = () => { const t = document.getElementById('mtext'); t.value = b.dataset.p; t.focus(); });
-    document.getElementById('mform').onsubmit = async e => {
-      e.preventDefault();
-      const t = document.getElementById('mtext'), v = t.value.trim(); if (!v) return;
-      const rs = await sb.rpc('send_message', {p_conversation_id:id, p_content:v});
-      if (rs.error || !rs.data) { toast('Message non envoyé. La conversation est peut-être fermée.'); return; }
-      if (rs.data.status === 'blocked') {
-        const c = rs.data.category === 'meeting'
-          ? 'Les propositions de rencontre ou d’échange en dehors de DropAffy ne sont pas autorisées dans la messagerie.'
-          : 'Les numéros de téléphone, adresses e-mail et liens de messagerie ne peuvent pas être échangés ici.';
-        await askDialog({title:'Message non envoyé', ok:'Compris', cancel:'Fermer', message: c + '\nPour obtenir des coordonnées, utilisez la mise en contact officielle DropAffy.' +
-          (rs.data.escalated ? '\n\nPlusieurs messages ont été refusés : cette conversation est signalée à l’administration pour examen.' : (rs.data.attempts >= 2 ? '\n\nAttention : plusieurs messages ont déjà été refusés.' : ''))});
-        return;
-      }
-      t.value = ''; await reload(); window.scrollTo({top:document.body.scrollHeight});
-    };
-  }
-  msgChan = sb.channel('msg-' + id).on('postgres_changes', {event:'*', schema:'public', table:'messages', filter:'conversation_id=eq.' + id}, () => reload())
-    .subscribe(s => {
-      if (s === 'SUBSCRIBED') { clearInterval(msgPoll); msgPoll = null; }
-      else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s) && !msgPoll && msgOpenId === id) msgPoll = setInterval(reload, 15000);
-    });
-}
-
 // ===== src/main.js =====
 const ROUTES = {'':home, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile,
-  admin:a => a === 'centrale' ? adminCentrale() : a === 'finance' ? adminFinance() : admin(), p:detail, messages, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
+  admin:a => a === 'centrale' ? adminCentrale() : a === 'finance' ? adminFinance() : admin(), p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
 
 async function centraleSupplier(sid) {
   sid = decodeURIComponent(sid || '');
@@ -1879,8 +1435,6 @@ async function route() {
   if (!state.me) { if (my === rid) authView(boot); return; }
   setNav();
   const [, k = '', a, b] = (location.hash || '#/').split('/');
-  if (k !== 'messages') msgStop();
-  msgRefreshBadge(); msgBadgeChannel();
   if (k === 'admin' && !state.isAdmin) { if (my === rid) app.innerHTML = '<p class="card">Accès refusé : réservé aux administrateurs.</p>'; return; }
   const fn = ROUTES[k];
   if (!fn) { if (my === rid) app.innerHTML = '<p class="card">Page introuvable.</p>'; return; }
@@ -1900,7 +1454,7 @@ async function boot() {
 }
 
 window.addEventListener('hashchange', route);
-sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { msgReset(); state.me = null; state.isAdmin = false; state.isAmbassador = false; route(); } });
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { state.me = null; state.isAdmin = false; state.isAmbassador = false; route(); } });
 boot();
 </script>
 </body>
