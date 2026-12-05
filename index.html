@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>DropAffy</title>
+<link rel="preload" as="image" href="dropaffy-community-hero.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
@@ -616,7 +617,7 @@ async function home() {
   ${TODO.length ? `<h2>${pendingLabel}</h2><div class="dash-tasks">${TODO.map(([n, l, h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag">Traiter</span></a>`).join('')}</div>` : ''}
 
   <section class="dash-section home-promo">
-    <div class="promo-photo"><img src="dropaffy-community-hero.png" alt="Jeunes Africains souriants qui partagent leurs téléphones et leurs opportunités" loading="eager"></div>
+    <div class="promo-photo"><img src="dropaffy-community-hero.webp" alt="Jeunes Africains souriants qui partagent leurs téléphones et leurs opportunités" width="1200" height="800" loading="eager" fetchpriority="high" decoding="async"></div>
     <div class="promo-content">
       <h2>Gagnez de l'argent en aidant les entreprises à vendre.</h2>
       <p>C'est facile, on vous guide.</p>
