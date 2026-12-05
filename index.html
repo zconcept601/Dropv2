@@ -777,86 +777,124 @@ async function activityHub() {
   };
   let ambassadorSales = [];
   try { ambassadorSales = (await q(sb.rpc('list_ambassador_sales'))) || []; } catch (_) {}
-  const [co, cs, cp, ct, reqRecvTotal, reqRecvPending, reqSentTotal, reqSentPending, leadsNew, leadsAffValidated, due] = await Promise.all([
+  const [co, cs, cp, ct, reqRecvTotal, reqRecvPending, reqSentTotal, reqSentPending, leadsAffValidated, due, affActive] = await Promise.all([
     mineStatus('offers'), mineStatus('searches'), mineStatus('properties'), mineStatus('transport_requests'),
     cnt('contact_requests', x => x.eq('recipient_id', me)),
     cnt('contact_requests', x => x.eq('recipient_id', me).eq('status', 'pending')),
     cnt('contact_requests', x => x.eq('requester_id', me)),
     cnt('contact_requests', x => x.eq('requester_id', me).eq('status', 'pending')),
-    cnt('product_leads', x => x.eq('user_id', me).eq('kind', 'promote').eq('status', 'new')),
     cnt('affiliations', x => x.eq('affiliate_id', me).eq('status', 'active')),
-    dueInfo()
+    dueInfo(),
+    cnt('affiliations', x => x.eq('affiliate_id', me).eq('status', 'active'))
   ]);
   let affReqPending = 0;
   try { affReqPending = ((await q(sb.rpc('list_affiliation_requests'))) || []).filter(x => x.status === 'pending').length; } catch (_) {}
   const all = {};
   [co, cs, cp, ct].forEach(c => Object.entries(c).forEach(([k, v]) => { all[k] = (all[k] || 0) + v; }));
-  const tot = total(all);
-  const pendingPub = all.pending || 0;
-  const approvedPub = all.approved || 0;
-  const rejectedPub = all.rejected || 0;
-  const expiredPub = all.expired || 0;
-  const donePub = all.fulfilled || 0;
+  const tot = total(all), pendingPub = all.pending || 0, approvedPub = all.approved || 0;
+  const rejectedPub = all.rejected || 0, expiredPub = all.expired || 0, donePub = all.fulfilled || 0;
   const todo = [
     [affReqPending, 'demande(s) d’affiliation à traiter sur vos produits', '#/activity/commerce?onglet=demandes'],
     [pendingPub, 'publication(s) en attente de validation', '#/activity/publications?statut=pending'],
     [reqRecvPending, 'demande(s) de relation reçue(s) à traiter', '#/activity/relations?onglet=recues&statut=pending'],
     [rejectedPub, 'publication(s) refusée(s) à corriger', '#/activity/publications?statut=rejected'],
-    [due.n > 0 ? due.n : 0, 'mise(s) en relation à régler (' + fcfa(due.sum) + ')', '#/activity/relations'],
+    [due.n, 'mise(s) en relation à régler (' + fcfa(due.sum) + ')', '#/activity/relations'],
     [ambassadorSales.length, 'vente(s) à traiter en tant qu’ambassadeur', '#/activity/ventes-ambassadeur']
-  ].filter(x => x[0] > 0).slice(0, 4);
-
+  ].filter(x => x[0] > 0);
   const tiles = [
-    ['briefcase', 'Mes publications', '#/activity/publications', `${tot} au total · ${pendingPub} en attente`],
+    ['briefcase', 'Mes publications', '#/activity/publications', `${tot} publication(s) · ${pendingPub} en attente`],
     ['contacts', 'Mes mises en relation', '#/activity/relations', `${reqRecvTotal} reçue(s) · ${reqSentTotal} envoyée(s)`],
-    ['store', 'Mon espace commercial', '#/activity/commerce', `${leadsAffValidated} affiliation(s)`],
+    ['store', 'Mon espace commercial', '#/activity/commerce', `${affActive}/20 affiliations actives`],
     ['trend', 'Mes ventes', '#/activity/ventes', 'Commandes et commissions'],
     ['megaphone', 'Mes campagnes', '#/activity/campagnes', 'DropAds — bientôt disponible']
   ];
-
-  app.innerHTML = `<h1>Mon activité</h1>
-    <p class="mut" style="margin-top:-8px">Suivi de vos publications, relations, opérations commerciales et transactions.</p>
-    ${todo.length ? `<h2>À traiter</h2>${todo.map(([n, l, h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag s">Traiter</span></a>`).join('')}` : ''}
-    <h2>Tableau de bord</h2>
+  app.innerHTML = `<h1>Mes activités</h1>
+    <p class="mut" style="margin-top:-8px">Retrouvez vos actions à effectuer, vos échanges et vos résultats commerciaux.</p>
+    ${todo.length ? `<h2>À traiter en priorité</h2>${todo.map(([n,l,h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag s">Traiter →</span></a>`).join('')}` : `<div class="card"><b>Tout est à jour !</b><p class="mut">Aucune action urgente pour le moment. Continuez à développer votre réseau.</p></div>`}
+    <h2>Mon réseau et mes publications</h2>
     <div class="grid">
-      <a class="card stat" href="#/activity/publications"><b>${approvedPub}</b><span class="mut">Publications publiées</span></a>
-      <a class="card stat" href="#/activity/publications?statut=pending"><b>${pendingPub}</b><span class="mut">Publications en attente</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=recues"><b>${reqRecvTotal}</b><span class="mut">Demandes reçues (total)</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=recues&statut=pending"><b>${reqRecvPending}</b><span class="mut">Demandes reçues en attente</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=envoyees"><b>${reqSentTotal}</b><span class="mut">Demandes envoyées (total)</span></a>
-      <a class="card stat" href="#/activity/relations?onglet=envoyees&statut=pending"><b>${reqSentPending}</b><span class="mut">Demandes envoyées en attente</span></a>
-      <a class="card stat" href="#/activity/commerce?onglet=partages"><b>${leadsAffValidated}</b><span class="mut">Affiliations actives</span></a>
+      <a class="card stat" href="#/activity/publications"><b>${tot}</b><span class="mut">Mes publications · ${approvedPub} visibles</span></a>
+      <a class="card stat" href="#/activity/relations?onglet=recues"><b>${reqRecvTotal}</b><span class="mut">Mises en relation reçues</span></a>
+      <a class="card stat" href="#/activity/relations?onglet=envoyees"><b>${reqSentTotal}</b><span class="mut">Mises en relation envoyées</span></a>
+      <a class="card stat" href="#/activity/relations?onglet=recues&statut=pending"><b>${reqRecvPending}</b><span class="mut">Demandes à répondre</span></a>
     </div>
-    <h2>Explorer</h2>
-    <div class="grid">${tiles.map(([i, l, h, d]) => `<a class="card act-tile" href="${h}"><span class="ico">${icon(i)}</span><b>${esc(l)}</b><span class="mut">${esc(d)}</span></a>`).join('')}</div>
-    <h2>Récapitulatif publications</h2>
-    <div class="card"><div class="row"><span>En attente</span><b>${pendingPub}</b></div>
-      <div class="row"><span>Publiées</span><b>${approvedPub}</b></div>
-      <div class="row"><span>Refusées</span><b>${rejectedPub}</b></div>
-      <div class="row"><span>Expirées</span><b>${expiredPub}</b></div>
-      <div class="row"><span>Satisfaites / clôturées</span><b>${donePub}</b></div></div>
+    <h2>Mon développement commercial</h2>
+    <div class="grid">${tiles.filter(x => x[1] !== 'Mes publications' && x[1] !== 'Mes mises en relation').map(([i,l,h,d]) => `<a class="card act-tile" href="${h}"><span class="ico">${icon(i)}</span><b>${esc(l)}</b><span class="mut">${esc(d)}</span></a>`).join('')}</div>
+    <h2>État de mes publications</h2>
+    <div class="card"><div class="row"><span>En attente</span><b>${pendingPub}</b></div><div class="row"><span>Publiées</span><b>${approvedPub}</b></div><div class="row"><span>Refusées</span><b>${rejectedPub}</b></div><div class="row"><span>Expirées</span><b>${expiredPub}</b></div><div class="row"><span>Satisfaites / clôturées</span><b>${donePub}</b></div></div>
     ${due.n ? dueCard(due) : ''}`;
   bindPay(activityHub);
 }
 
-// --- A. Mes publications ---
+// --- A. Mes publications : suivi des mises en contact et gestion ---
 async function activityPublications(statut) {
   const me = state.me.id;
-  const mine = t => sb.from(t).select('id,title,status,expires_at,created_at').eq('user_id', me).order('created_at', {ascending:false}).limit(50);
-  const [o, s, p, t] = await Promise.all([mine('offers'), mine('searches'), mine('properties'), mine('transport_requests')]);
+  const mine = t => sb.from(t).select('id,title,description,status,expires_at,created_at').eq('user_id', me).order('created_at', {ascending:false}).limit(50);
+  const [o,s,p,t] = await Promise.all([mine('offers'),mine('searches'),mine('properties'),mine('transport_requests')]);
   const all = [
-    ...(o.data || []).map(x => ({...x, k:'offer', l:'Offre'})),
-    ...(s.data || []).map(x => ({...x, k:'search', l:'Besoin'})),
-    ...(p.data || []).map(x => ({...x, k:'property', l:'Immobilier'})),
-    ...(t.data || []).map(x => ({...x, k:'transport', l:'Transport'}))
-  ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  const filtres = [['', 'Toutes'], ['pending', 'En attente'], ['approved', 'Publiées'], ['rejected', 'Refusées'], ['expired', 'Expirées'], ['fulfilled', 'Satisfaites']];
+    ...(o.data || []).map(x => ({...x,k:'offer',l:'Offre',table:'offers'})),
+    ...(s.data || []).map(x => ({...x,k:'search',l:'Besoin',table:'searches'})),
+    ...(p.data || []).map(x => ({...x,k:'property',l:'Immobilier',table:'properties'})),
+    ...(t.data || []).map(x => ({...x,k:'transport',l:'Transport',table:'transport_requests'}))
+  ].sort((a,b) => new Date(b.created_at)-new Date(a.created_at));
+  const ids = all.map(x => x.id);
+  let contactRows = [];
+  if (ids.length) {
+    const cr = await sb.from('contact_requests').select('source_type,source_id,status').eq('recipient_id',me).in('source_id',ids).limit(1000);
+    if (!cr.error) contactRows = cr.data || [];
+  }
+  const contactCounts = {};
+  contactRows.forEach(r => { contactCounts[r.source_type+':'+r.source_id] = (contactCounts[r.source_type+':'+r.source_id] || 0)+1; });
+  const filtres = [['','Toutes'],['pending','En attente'],['approved','Publiées'],['rejected','Refusées'],['expired','Expirées'],['fulfilled','Satisfaites']];
   const list = all.filter(x => !statut || x.status === statut);
-  app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mes publications</h1>
+  app.innerHTML = `<a class="act-crumb" href="#/activity">← Mes activités</a><h1>Mes publications</h1>
+    <p class="mut">Suivez les réactions à vos publications et gérez leur visibilité.</p>
     <p><a class="btn" href="#/publish">Publier une offre</a><a class="btn alt" href="#/publish/search">Publier un besoin</a></p>
-    <div class="act-filters">${filtres.map(([k, l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
-    <div id="list">${list.map(x => `<a class="card row" href="#/p/${x.k}/${x.id}"><span><span class="tag">${x.l}</span>${esc(x.title)}<br><span class="mut">${x.expires_at ? 'Jusqu’au ' + dt(x.expires_at) : ''}</span></span>${pubStatus(x.status)}</a>`).join('') || `<div class="card act-empty"><b>Aucune publication dans cette catégorie.</b>Publiez une offre ou un besoin depuis les boutons ci-dessus.</div>`}</div>`;
-  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activityPublications(b.dataset.f));
+    <div class="act-filters">${filtres.map(([k,l]) => `<button class="${statut===k?'':'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div id="list">${list.map(x => {
+      const count = contactCounts[x.k+':'+x.id] || 0;
+      const canRelaunch = ['expired','rejected'].includes(x.status);
+      return `<article class="card" data-pub-card="${esc(x.id)}">
+        <div class="row"><span class="tag">${x.l}</span>${pubStatus(x.status)}</div>
+        <a href="#/p/${x.k}/${encodeURIComponent(x.id)}" style="display:block;color:inherit;text-decoration:none;margin-top:8px"><b>${esc(x.title)}</b></a>
+        <div class="row" style="margin-top:8px"><span class="mut">${count} mise(s) en contact</span><span class="mut">${x.expires_at ? (x.status==='approved'?'Visible jusqu’au ':'Échéance : ')+dt(x.expires_at) : ''}</span></div>
+        <div class="act-subtabs" style="margin:12px 0 0">
+          <button class="alt" data-edit="${esc(x.id)}">Modifier</button>
+          ${canRelaunch ? `<button data-relaunch="${esc(x.id)}" data-table="${x.table}">Relancer</button>` : ''}
+          <button class="alt" data-delete="${esc(x.id)}" data-table="${x.table}">Supprimer</button>
+          <a class="btn alt" href="#/p/${x.k}/${encodeURIComponent(x.id)}">Consulter</a>
+        </div>
+        <form class="pub-edit" id="edit-${esc(x.id)}" hidden style="margin-top:12px">
+          <label>Titre<input name="title" required maxlength="120" value="${esc(x.title||'')}"></label>
+          <label>Description<textarea name="description" rows="4" required>${esc(x.description||'')}</textarea></label>
+          
+          <button type="submit">Enregistrer</button><button type="button" class="alt" data-close-edit="${esc(x.id)}">Annuler</button>
+          <p class="mut">La modification d’une publication déjà visible la renvoie en validation administrative.</p>
+        </form>
+      </article>`;
+    }).join('') || `<div class="card act-empty"><b>Aucune publication dans cette catégorie.</b>Publiez une offre ou un besoin pour commencer.</div>`}</div>`;
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick=()=>activityPublications(b.dataset.f));
+  const rowById = Object.fromEntries(all.map(x=>[String(x.id),x]));
+  app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const f=document.getElementById('edit-'+b.dataset.edit);if(f)f.hidden=!f.hidden;});
+  app.querySelectorAll('[data-close-edit]').forEach(b=>b.onclick=()=>{const f=document.getElementById('edit-'+b.dataset.closeEdit);if(f)f.hidden=true;});
+  app.querySelectorAll('.pub-edit').forEach(f=>f.onsubmit=async e=>{
+    e.preventDefault(); const id=f.id.slice(5), x=rowById[id]; if(!x)return;
+    const fd=new FormData(f), patch={title:String(fd.get('title')||'').trim(),description:String(fd.get('description')||'').trim()};
+    if(!patch.title||!patch.description){toast('Le titre et la description sont obligatoires.');return;}
+    if(x.status==='approved' && !await askConfirm('Cette modification renverra la publication en validation administrative. Continuer ?',{ok:'Enregistrer'}))return;
+    if(x.status==='approved'||x.status==='expired'||x.status==='rejected')patch.status='pending';
+    try{await q(sb.from(x.table).update(patch).eq('id',x.id).eq('user_id',me));toast('Publication modifiée'+(patch.status==='pending'?' et renvoyée en validation.':'.'));activityPublications(statut);}catch(_){}
+  });
+  app.querySelectorAll('[data-relaunch]').forEach(b=>b.onclick=async()=>{
+    const x=rowById[b.dataset.relaunch];if(!x)return;
+    if(!await askConfirm('Votre publication sera soumise à une nouvelle validation administrative. Après approbation, elle sera visible pendant 5 jours.',{ok:'Soumettre à nouveau'}))return;
+    try{await q(sb.from(x.table).update({status:'pending'}).eq('id',x.id).eq('user_id',me));toast('Publication renvoyée pour validation.');activityPublications(statut);}catch(_){}
+  });
+  app.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{
+    const x=rowById[b.dataset.delete];if(!x)return;
+    if(!await askConfirm('Supprimer définitivement cette publication ? Les mises en relation et opérations déjà enregistrées ne doivent pas être considérées comme annulées.',{ok:'Supprimer',danger:true}))return;
+    try{await q(sb.from(x.table).delete().eq('id',x.id).eq('user_id',me));toast('Publication supprimée.');activityPublications(statut);}catch(_){}
+  });
 }
 
 // --- C. Mes mises en relation — deux requêtes distinctes côté serveur ---
@@ -929,12 +967,22 @@ async function activityCommerce(onglet) {
       ${x.status === 'pending' ? `<div><button data-d="1" data-i="${x.id}">Accepter</button><button class="alt" data-d="0" data-i="${x.id}">Refuser</button></div>` : ''}</div>`).join('')
       || `<div class="card act-empty"><b>Aucune demande.</b>Les demandes d’affiliation à vos produits apparaîtront ici.</div>`);
   } else {
-    const rows = (await q(sb.from('affiliations').select('id,status,product_id,products(title),created_at').eq('affiliate_id', me).in('status', ['active','pending']).order('created_at', {ascending:false}).limit(50))) || [];
-    body = `<p class="mut">Produits pour lesquels vous êtes affilié (commission à 85 %).</p>` +
+    const rows = (await q(sb.from('affiliations').select('id,status,product_id,products(title),created_at').eq('affiliate_id', me).in('status', ['active','pending']).order('created_at', {ascending:false}).limit(100))) || [];
+    const activeRows = rows.filter(x => x.status === 'active');
+    const pendingRows = rows.filter(x => x.status === 'pending');
+    const remaining = Math.max(0, 20 - activeRows.length);
+    body = `<div class="card">
+      <div class="row"><b>Vos affiliations actives</b><b>${activeRows.length}/20</b></div>
+      <div class="pbar" style="margin:10px 0 8px"><i style="width:${Math.min(100,activeRows.length/20*100)}%"></i></div>
+      <p class="mut" style="margin:0">Trouvez des produits et affiliez-vous pour obtenir de meilleures commissions lors de vos opérations.</p>
+      <p class="mut" style="margin:6px 0 12px">${remaining} place(s) disponible(s) · ${pendingRows.length} demande(s) en attente (non décomptées).</p>
+      <a class="btn full" href="#/centrale">Trouver des offres d’affiliation</a>
+      ${activeRows.length >= 20 ? '<p class="mut" style="margin:8px 0 0">Votre quota de 20 affiliations actives est atteint. Une place se libérera lorsqu’une affiliation prendra fin.</p>' : ''}
+    </div>` +
       (rows.map(x => x.status === 'pending'
   ? `<div class="card"><div class="row"><a href="#/product/${esc(x.product_id)}">${esc(x.products?.title || 'Produit')}</a><span class="act-status pending">En attente</span></div><button class="alt" data-cancel="${esc(x.id)}">Annuler ma demande</button></div>`
   : `<a class="card row" href="#/product/${esc(x.product_id)}"><span>${esc(x.products?.title || 'Produit')}</span><span class="act-status fulfilled">Active</span></a>`).join('')
-       || `<div class="card act-empty"><b>Aucun produit partagé.</b>Vos affiliations apparaîtront ici.</div>`);
+       || `<div class="card act-empty"><b>Aucun produit affilié pour le moment.</b>Découvrez les offres disponibles dans la Centrale.</div>`);
   }
 
   const tabs = [
@@ -1424,8 +1472,13 @@ async function centraleProduct(id) {
         if (!await askConfirm('Annuler votre demande d’affiliation à ce produit ?', {ok:'Annuler la demande', cancel:'Garder', danger:true})) return;
         try { await q(sb.rpc('cancel_affiliation', {p_affiliation_id:st.affId})); st.aff = 'none'; st.rate = 0.78; toast('Demande annulée.'); drawAct(); } catch (_) {}
       };
-      if (ca) ca.onclick = async () => { if (!await askConfirm('Demander l’affiliation à ce produit ?\nSi elle est acceptée, vous vous engagez pour 30 jours.\nLa demande d’affiliation peut prendre 48 h.', {title:'Devenez partenaire', ok:'Confirmer', closable:true})) return;
-        try { await q(sb.rpc('request_affiliation', {p_product_id:id})); st.aff = 'pending'; toast('Demande envoyée.'); drawAct(); } catch (_) {} };
+      if (ca) ca.onclick = async () => {
+        const quota = await sb.from('affiliations').select('id', {count:'exact', head:true}).eq('affiliate_id',state.me.id).eq('status','active');
+        if (quota.error) { toast('Impossible de vérifier votre quota. Réessayez.'); return; }
+        if ((quota.count || 0) >= 20) { toast('Votre quota de 20 affiliations actives est atteint. Terminez une affiliation pour libérer une place.'); return; }
+        if (!await askConfirm('Demander l’affiliation à ce produit ?\nSi elle est acceptée, vous vous engagez pour 30 jours.\nLa demande d’affiliation peut prendre 48 h.\nVotre quota est de 20 affiliations actives ; les demandes en attente ne comptent pas.', {title:'Devenez partenaire', ok:'Confirmer', closable:true})) return;
+        try { await q(sb.rpc('request_affiliation', {p_product_id:id})); st.aff = 'pending'; toast('Demande envoyée.'); drawAct(); } catch (_) {}
+      };
       document.getElementById('saleForm').onsubmit = async e => { e.preventDefault();
         const customerName = document.getElementById('saleCustomer').value.trim();
         const customerPhone = document.getElementById('salePhone').value.trim();
