@@ -134,7 +134,7 @@ nav a.x{display:none}
 .act-tile b{font-size:.95rem}
 .act-tile .mut{font-size:.82rem;line-height:1.3}
 .act-num{font-variant-numeric:tabular-nums;font-weight:800;font-size:1.35rem;letter-spacing:-.02em;margin-top:auto}
-.act-filters{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin-bottom:4px}
+.act-pub-summary{background:linear-gradient(135deg,#0B4933,#0B3B2B);border-color:#247A56}.act-pub-summary .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.act-pub-summary .grid>div{min-width:0}.act-pub-summary .grid b{font-size:1.1rem}.act-filters{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px;margin-bottom:4px}
 .act-filters button{white-space:nowrap;padding:8px 14px;font-size:.85rem;margin:0}
 .act-status{display:inline-block;font-size:.72rem;font-weight:800;padding:2px 9px;border-radius:99px;background:var(--tint);color:var(--brand);margin-left:6px}
 .act-status.pending{background:#FFF1D1;color:#8A5A00}
@@ -706,16 +706,37 @@ async function detail(type, id) {
   if (!TBL[type]) throw new Error('type');
   const r = await q(sb.from(TBL[type]).select('*').eq('id', id).single());
   const mine = r.user_id === state.me.id;
+  const returnHref = mine ? '#/activity/publications' : BACK[type];
   const facts = [r.category, r.property_type && (r.operation + ' · ' + r.property_type), r.kind && (r.direction + ' · ' + r.kind),
     r.price != null && fcfa(r.price), r.origin && r.destination && (r.origin + ' → ' + r.destination), r.travel_date && ('Date : ' + r.travel_date), r.city, r.district].filter(Boolean);
-  app.innerHTML = `<a href="${BACK[type]}">← Retour</a><h1>${esc(r.title)}</h1>
+  let contactStats={pending:0,accepted:0,rejected:0,cancelled:0,total:0};
+  if(mine){
+    const cr=await sb.from('contact_requests').select('status',{count:'exact'}).eq('recipient_id',state.me.id).eq('source_type',type).eq('source_id',id).limit(500);
+    if(!cr.error){contactStats.total=cr.count||0;(cr.data||[]).forEach(x=>{if(Object.prototype.hasOwnProperty.call(contactStats,x.status))contactStats[x.status]++;});}
+  }
+  app.innerHTML = `<a href="${returnHref}">← ${mine ? 'Mes publications' : 'Retour'}</a><h1>${esc(r.title)}</h1>
   <p><span class="tag${type === 'search' ? ' s' : ''}">${LBL[type]}</span>${facts.map(f => `<span class="tag">${esc(f)}</span>`).join('')}</p>
   <div class="card">${esc(r.description).replace(/\n/g, '<br>')}</div>
-  <p class="mut">Visible jusqu’au ${dt(r.expires_at)}${mine ? ' · Statut : ' + esc(r.status) : ''}</p>
-  ${mine ? '<p class="card">Ceci est votre publication.</p>' : `<form id="cr" class="card"><label>Message (facultatif)<textarea id="m" rows="3"></textarea></label>
-  <button class="full">Demander une mise en relation</button>
-  <p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
-  if (!mine) document.getElementById('cr').onsubmit = async e => { e.preventDefault();
+  <p class="mut">${r.expires_at?'Visible jusqu’au '+dt(r.expires_at):''}${mine ? ' · Statut : ' + esc(STATUS[r.status]||r.status) : ''}</p>
+  ${mine ? `<section class="card"><h2 style="margin-top:0">Réactions et mises en relation</h2>
+    <div class="grid"><div><b>${contactStats.total}</b><div class="mut">Demandes reçues</div></div><div><b>${contactStats.pending}</b><div class="mut">En attente</div></div><div><b>${contactStats.accepted}</b><div class="mut">Acceptées</div></div><div><b>${contactStats.rejected}</b><div class="mut">Refusées</div></div></div>
+    <a class="btn alt full" href="#/activity/relations?onglet=recues">Consulter mes demandes de mise en relation</a></section>
+    <section class="card"><h2 style="margin-top:0">Avis et satisfaction</h2><p class="mut">Les avis vérifiés des personnes ayant participé à une mise en relation seront affichés ici. Le dépôt et la modération des avis pour les publications communautaires ne sont pas encore activés.</p><span class="tag s">Fonctionnalité à activer</span></section>
+    <section class="card"><h2 style="margin-top:0">Gérer ma publication</h2>
+      <button class="full" id="pub-edit-toggle">Modifier la publication</button>
+      ${['expired','rejected'].includes(r.status)?'<button class="alt full" id="pub-relaunch">Relancer la publication</button>':''}
+      <button class="bad full" id="pub-delete">Supprimer la publication</button>
+      <form id="pub-edit-form" hidden style="margin-top:12px"><label>Titre<input name="title" required maxlength="120" value="${esc(r.title||'')}"></label><label>Description<textarea name="description" rows="4" required>${esc(r.description||'')}</textarea></label><button class="full">Enregistrer les modifications</button><button type="button" class="alt full" id="pub-edit-cancel">Annuler</button><p class="mut">Une modification soumise renvoie la publication en validation administrative.</p></form>
+    </section>` : `<form id="cr" class="card"><label>Message (facultatif)<textarea id="m" rows="3"></textarea></label>
+  <button class="full">Demander une mise en relation</button><p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
+  if(mine){
+    const form=document.getElementById('pub-edit-form');
+    document.getElementById('pub-edit-toggle').onclick=()=>form.hidden=!form.hidden;
+    document.getElementById('pub-edit-cancel').onclick=()=>form.hidden=true;
+    form.onsubmit=async e=>{e.preventDefault();const fd=new FormData(form),patch={title:String(fd.get('title')||'').trim(),description:String(fd.get('description')||'').trim()};if(!patch.title||!patch.description){toast('Le titre et la description sont obligatoires.');return;}if(!await askConfirm('La modification renverra cette publication en validation administrative. Continuer ?',{ok:'Enregistrer'}))return;patch.status='pending';try{await q(sb.from(TBL[type]).update(patch).eq('id',id).eq('user_id',state.me.id));toast('Publication modifiée et renvoyée en validation.');detail(type,id);}catch(_){}};
+    const relaunch=document.getElementById('pub-relaunch');if(relaunch)relaunch.onclick=async()=>{if(!await askConfirm('Votre publication sera soumise à une nouvelle validation. Après approbation, elle sera visible pendant 5 jours.',{ok:'Soumettre à nouveau'}))return;try{await q(sb.from(TBL[type]).update({status:'pending'}).eq('id',id).eq('user_id',state.me.id));toast('Publication renvoyée pour validation.');detail(type,id);}catch(_){}};
+    document.getElementById('pub-delete').onclick=async()=>{if(!await askConfirm('Supprimer définitivement cette publication ? Les mises en relation déjà enregistrées ne sont pas automatiquement annulées.',{ok:'Supprimer',danger:true}))return;try{await q(sb.from(TBL[type]).delete().eq('id',id).eq('user_id',state.me.id));toast('Publication supprimée.');location.hash='#/activity/publications';}catch(_){}};
+  } else document.getElementById('cr').onsubmit = async e => { e.preventDefault();
     try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
       toast('Demande envoyée.'); location.hash = '#/activity'; } catch (_) {} };
 }
@@ -829,72 +850,62 @@ async function activityHub() {
 // --- A. Mes publications : suivi des mises en contact et gestion ---
 async function activityPublications(statut) {
   const me = state.me.id;
-  const mine = t => sb.from(t).select('id,title,description,status,expires_at,created_at').eq('user_id', me).order('created_at', {ascending:false}).limit(50);
+  const mine = t => sb.from(t).select('id,title,description,status,expires_at,created_at', {count:'exact'}).eq('user_id', me).order('created_at', {ascending:false}).range(0,999);
   const [o,s,p,t] = await Promise.all([mine('offers'),mine('searches'),mine('properties'),mine('transport_requests')]);
+  const failed = [o,s,p,t].find(x => x.error);
+  if (failed) {
+    console.error('activityPublications: chargement incomplet', failed.error);
+    app.innerHTML = `<a class="act-crumb" href="#/activity">← Mes activités</a><h1>Mes publications</h1><div class="card"><b>Impossible de charger toutes vos publications.</b><p class="mut">Vérifiez votre connexion puis réessayez. Les compteurs ne sont pas affichés pour éviter de vous donner des chiffres incomplets.</p><button class="full" id="retry-pubs">Réessayer</button></div>`;
+    document.getElementById('retry-pubs').onclick=()=>activityPublications(statut);
+    return;
+  }
   const all = [
     ...(o.data || []).map(x => ({...x,k:'offer',l:'Offre',table:'offers'})),
     ...(s.data || []).map(x => ({...x,k:'search',l:'Besoin',table:'searches'})),
     ...(p.data || []).map(x => ({...x,k:'property',l:'Immobilier',table:'properties'})),
     ...(t.data || []).map(x => ({...x,k:'transport',l:'Transport',table:'transport_requests'}))
   ].sort((a,b) => new Date(b.created_at)-new Date(a.created_at));
+  const totalExact = [o.count,s.count,p.count,t.count].reduce((n,v)=>n+(v||0),0);
+  const counts = by(all);
+  const statusCounts = {pending:counts.pending||0, approved:counts.approved||0, rejected:counts.rejected||0, expired:counts.expired||0, fulfilled:counts.fulfilled||0};
   const ids = all.map(x => x.id);
-  let contactRows = [];
+  let contactRows = [], contactError = false;
   if (ids.length) {
     const cr = await sb.from('contact_requests').select('source_type,source_id,status').eq('recipient_id',me).in('source_id',ids).limit(1000);
-    if (!cr.error) contactRows = cr.data || [];
+    if (cr.error) { console.warn('activityPublications contacts',cr.error); contactError=true; }
+    else contactRows = cr.data || [];
   }
   const contactCounts = {};
-  contactRows.forEach(r => { contactCounts[r.source_type+':'+r.source_id] = (contactCounts[r.source_type+':'+r.source_id] || 0)+1; });
-  const filtres = [['','Toutes'],['pending','En attente'],['approved','Publiées'],['rejected','Refusées'],['expired','Expirées'],['fulfilled','Satisfaites']];
+  contactRows.forEach(r => {
+    const key=r.source_type+':'+r.source_id;
+    if(!contactCounts[key])contactCounts[key]={total:0,pending:0,accepted:0,rejected:0,cancelled:0};
+    contactCounts[key].total++;
+    if(Object.prototype.hasOwnProperty.call(contactCounts[key],r.status))contactCounts[key][r.status]++;
+  });
+  const filtres = [['','Toutes',totalExact],['pending','En attente',statusCounts.pending],['approved','Publiées',statusCounts.approved],['rejected','Refusées',statusCounts.rejected],['expired','Expirées',statusCounts.expired],['fulfilled','Satisfaites',statusCounts.fulfilled]];
   const list = all.filter(x => !statut || x.status === statut);
+  const renderPubCard = x => {
+    const cc = contactCounts[x.k+':'+x.id] || {total:0,pending:0,accepted:0,rejected:0,cancelled:0};
+    return `<article class="card" data-pub-card="${esc(x.id)}">
+      <div class="row"><span class="tag">${x.l}</span>${pubStatus(x.status)}</div>
+      <a href="#/p/${x.k}/${encodeURIComponent(x.id)}" style="display:block;color:inherit;text-decoration:none;margin-top:8px"><b>${esc(x.title)}</b></a>
+      <div class="row" style="margin-top:8px;align-items:flex-start"><span class="mut">${contactError?'Réactions indisponibles':`${cc.total} demande(s) reçue(s)`}</span><span class="mut">${x.expires_at ? (x.status==='approved'?'Visible jusqu’au ':'Échéance : ')+dt(x.expires_at) : ''}</span></div>
+      <a class="btn alt full" style="margin-top:12px" href="#/p/${x.k}/${encodeURIComponent(x.id)}">Consulter la publication</a>
+    </article>`;
+  };
+  let shown = Math.min(20,list.length);
   app.innerHTML = `<a class="act-crumb" href="#/activity">← Mes activités</a><h1>Mes publications</h1>
-    <p class="mut">Suivez les réactions à vos publications et gérez leur visibilité.</p>
-    <p><a class="btn" href="#/publish">Publier une offre</a><a class="btn alt" href="#/publish/search">Publier un besoin</a></p>
-    <div class="act-filters">${filtres.map(([k,l]) => `<button class="${statut===k?'':'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
-    <div id="list">${list.map(x => {
-      const count = contactCounts[x.k+':'+x.id] || 0;
-      const canRelaunch = ['expired','rejected'].includes(x.status);
-      return `<article class="card" data-pub-card="${esc(x.id)}">
-        <div class="row"><span class="tag">${x.l}</span>${pubStatus(x.status)}</div>
-        <a href="#/p/${x.k}/${encodeURIComponent(x.id)}" style="display:block;color:inherit;text-decoration:none;margin-top:8px"><b>${esc(x.title)}</b></a>
-        <div class="row" style="margin-top:8px"><span class="mut">${count} mise(s) en contact</span><span class="mut">${x.expires_at ? (x.status==='approved'?'Visible jusqu’au ':'Échéance : ')+dt(x.expires_at) : ''}</span></div>
-        <div class="act-subtabs" style="margin:12px 0 0">
-          <button class="alt" data-edit="${esc(x.id)}">Modifier</button>
-          ${canRelaunch ? `<button data-relaunch="${esc(x.id)}" data-table="${x.table}">Relancer</button>` : ''}
-          <button class="alt" data-delete="${esc(x.id)}" data-table="${x.table}">Supprimer</button>
-          <a class="btn alt" href="#/p/${x.k}/${encodeURIComponent(x.id)}">Consulter</a>
-        </div>
-        <form class="pub-edit" id="edit-${esc(x.id)}" hidden style="margin-top:12px">
-          <label>Titre<input name="title" required maxlength="120" value="${esc(x.title||'')}"></label>
-          <label>Description<textarea name="description" rows="4" required>${esc(x.description||'')}</textarea></label>
-          
-          <button type="submit">Enregistrer</button><button type="button" class="alt" data-close-edit="${esc(x.id)}">Annuler</button>
-          <p class="mut">La modification d’une publication déjà visible la renvoie en validation administrative.</p>
-        </form>
-      </article>`;
-    }).join('') || `<div class="card act-empty"><b>Aucune publication dans cette catégorie.</b>Publiez une offre ou un besoin pour commencer.</div>`}</div>`;
+    <p class="mut">Suivez vos annonces, leurs réactions et leur visibilité.</p>
+    <div class="card act-pub-summary"><span class="mut">Nombre total de publications</span><div class="row" style="align-items:baseline"><b style="font-size:2rem">${totalExact}</b><span class="mut">Toutes catégories confondues</span></div>
+      <div class="grid" style="margin-top:10px"><div><b>${statusCounts.approved}</b><div class="mut">Publiées</div></div><div><b>${statusCounts.pending}</b><div class="mut">En attente</div></div><div><b>${statusCounts.expired}</b><div class="mut">Expirées</div></div><div><b>${statusCounts.rejected}</b><div class="mut">Refusées</div></div></div></div>
+    <div class="row" style="gap:8px"><a class="btn" href="#/publish">Publier une offre</a><a class="btn alt" href="#/publish/search">Publier un besoin</a></div>
+    <div class="act-filters">${filtres.map(([k,l,n]) => `<button class="${statut===k?'':'alt'}" data-f="${k}">${l} <span>${n}</span></button>`).join('')}</div>
+    <div id="list">${list.slice(0,20).map(renderPubCard).join('') || `<div class="card act-empty"><b>Aucune publication dans cette catégorie.</b><p class="mut">Publiez une offre ou un besoin pour commencer.</p><a class="btn" href="#/publish">Publier</a></div>`}</div>
+    ${list.length>20?`<button class="alt full" id="pub-load-more">Afficher 20 publications supplémentaires</button>`:''}
+    ${totalExact>all.length?`<p class="mut">Les 1 000 publications les plus récentes par catégorie sont chargées. Le total général reste exact.</p>`:''}`;
   app.querySelectorAll('[data-f]').forEach(b => b.onclick=()=>activityPublications(b.dataset.f));
-  const rowById = Object.fromEntries(all.map(x=>[String(x.id),x]));
-  app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const f=document.getElementById('edit-'+b.dataset.edit);if(f)f.hidden=!f.hidden;});
-  app.querySelectorAll('[data-close-edit]').forEach(b=>b.onclick=()=>{const f=document.getElementById('edit-'+b.dataset.closeEdit);if(f)f.hidden=true;});
-  app.querySelectorAll('.pub-edit').forEach(f=>f.onsubmit=async e=>{
-    e.preventDefault(); const id=f.id.slice(5), x=rowById[id]; if(!x)return;
-    const fd=new FormData(f), patch={title:String(fd.get('title')||'').trim(),description:String(fd.get('description')||'').trim()};
-    if(!patch.title||!patch.description){toast('Le titre et la description sont obligatoires.');return;}
-    if(x.status==='approved' && !await askConfirm('Cette modification renverra la publication en validation administrative. Continuer ?',{ok:'Enregistrer'}))return;
-    if(x.status==='approved'||x.status==='expired'||x.status==='rejected')patch.status='pending';
-    try{await q(sb.from(x.table).update(patch).eq('id',x.id).eq('user_id',me));toast('Publication modifiée'+(patch.status==='pending'?' et renvoyée en validation.':'.'));activityPublications(statut);}catch(_){}
-  });
-  app.querySelectorAll('[data-relaunch]').forEach(b=>b.onclick=async()=>{
-    const x=rowById[b.dataset.relaunch];if(!x)return;
-    if(!await askConfirm('Votre publication sera soumise à une nouvelle validation administrative. Après approbation, elle sera visible pendant 5 jours.',{ok:'Soumettre à nouveau'}))return;
-    try{await q(sb.from(x.table).update({status:'pending'}).eq('id',x.id).eq('user_id',me));toast('Publication renvoyée pour validation.');activityPublications(statut);}catch(_){}
-  });
-  app.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{
-    const x=rowById[b.dataset.delete];if(!x)return;
-    if(!await askConfirm('Supprimer définitivement cette publication ? Les mises en relation et opérations déjà enregistrées ne doivent pas être considérées comme annulées.',{ok:'Supprimer',danger:true}))return;
-    try{await q(sb.from(x.table).delete().eq('id',x.id).eq('user_id',me));toast('Publication supprimée.');activityPublications(statut);}catch(_){}
-  });
+  const more=document.getElementById('pub-load-more');
+  if(more)more.onclick=()=>{const next=list.slice(shown,shown+20);document.getElementById('list').insertAdjacentHTML('beforeend',next.map(renderPubCard).join(''));shown+=next.length;if(shown>=list.length)more.remove();else more.textContent=`Afficher ${Math.min(20,list.length-shown)} publication(s) supplémentaire(s)`;};
 }
 
 // --- C. Mes mises en relation — deux requêtes distinctes côté serveur ---
