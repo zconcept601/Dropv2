@@ -100,7 +100,7 @@ nav a.x{display:none}
 .ct-banner svg{width:16px;height:16px;flex:none}
 .ct-search{display:flex;gap:8px;margin:0 0 10px}
 .ct-search input{margin:0;flex:1}
-.ct-cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}.ct-cats[hidden]{display:none}
+.ct-cats{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
 .ct-cats button{white-space:nowrap;padding:8px 14px;font-size:.85rem;margin:0}
 .ct-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(min-width:700px){.ct-grid{grid-template-columns:repeat(3,1fr)}}
@@ -184,19 +184,7 @@ nav a.x{display:none}
  .ct-card .ct-img{background:linear-gradient(135deg,#1A2650,#121A33)}
  .tag.s{background:#2A2210;color:#FFD98A}
 }
-.top{position:sticky;top:0;z-index:30;max-width:600px;margin:0 auto;padding:9px 16px;display:flex;align-items:center;gap:9px;font-size:1rem;letter-spacing:-.02em;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 3px 12px rgba(0,0,0,.04)}
-.top .brand-lockup{display:flex;flex-direction:column;line-height:1.05;gap:3px}.top .brand-lockup b{font-size:.78rem;letter-spacing:.01em}.top .mark{width:31px;height:31px}.top #top-action{margin-left:auto;padding:8px 12px;font-size:.82rem}
-.community-tools{position:sticky;top:51px;z-index:25;display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:8px 0;background:var(--bg)}
-.community-search{width:100%}.community-search-submit{flex:0 0 auto;margin:0;padding:9px 11px;font-size:.82rem}
-.community-filter-row{position:relative;display:flex;justify-content:flex-end;min-height:36px}
-.community-filter-panel{top:calc(100% + 2px);right:0}
-.community-search{display:flex;align-items:center;gap:8px;flex:1;min-width:0;margin:0;padding:0 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-.community-search span{display:flex;align-items:center;color:var(--mut)}.community-search input{border:0!important;margin:0!important;padding:11px 0!important;min-width:0;background:transparent!important;box-shadow:none!important}
-.funnel-btn{display:flex;align-items:center;gap:6px;white-space:nowrap;margin:0;padding:10px 12px}
-.community-filter-panel{position:absolute;right:0;top:calc(100% + 2px);width:min(260px,85vw);padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 12px 30px rgba(0,0,0,.14)}
-.community-filter-panel label{display:block;margin:0 0 10px}.community-filter-panel label:last-child{margin-bottom:0}
-.community-feed-card{display:block;margin-bottom:12px}
-@media(min-width:900px){.top{max-width:860px}.community-tools{top:51px}}
+.top{max-width:600px;margin:0 auto;padding:14px 16px 0;display:flex;align-items:center;gap:10px;font-size:1.15rem;letter-spacing:-.02em}
 .mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:1.1rem;background:linear-gradient(135deg,#087A4B,#20B86B);box-shadow:0 6px 14px rgba(0,0,0,.25)}
 @media(min-width:900px){.top{max-width:860px}}
 .dlg{position:relative}
@@ -250,44 +238,11 @@ nav a{color:#A8C9B7}nav a.on{background:#12553B;color:#FFC52E}
 .community-arrow{flex:none;padding:9px 11px;border-radius:99px;background:#16A765;color:#fff;font-size:.78rem;font-weight:800}
 @media(min-width:700px){.promo-photo{height:270px}.promo-content{padding:22px}.promo-content h2{font-size:1.35rem}.community-card{padding:18px}}
 
-
-/* ===== FORMAT COMPACT GLOBAL ===== */
-html{font-size:15px}
-body{font-size:15px;line-height:1.45}
-main{padding:16px 14px}
-h1{font-size:1.6rem;margin:5px 0 13px}
-h2{font-size:1rem;margin:22px 0 9px}
-.card{padding:14px;border-radius:17px;margin-bottom:10px}
-button,.btn{font-size:.9rem;padding:9px 13px;border-radius:11px;margin:3px 6px 3px 0;box-shadow:0 5px 12px rgba(0,0,0,.16);min-height:38px}
-button.full,.btn.full{margin:5px 0}
-input,textarea,select{font-size:.9rem;padding:10px 12px;border-radius:11px;margin:5px 0 11px}
-label{font-size:.8rem}
-.mut{font-size:.85rem}
-.hero{padding:20px;border-radius:23px}
-.hero b{font-size:2.2rem}
-.stat b{font-size:1.55rem}
-.ico{width:40px;height:40px;border-radius:12px}
-.ico svg,nav svg{width:20px;height:20px}
-nav{padding:5px;border-radius:22px}
-nav a{padding:7px 2px;font-size:.66rem}
-#toast{font-size:.88rem;padding:10px 14px}
-#live-notification{position:fixed;z-index:30;top:12px;left:50%;transform:translateX(-50%);width:min(94vw,440px);display:grid;gap:8px;pointer-events:none}
-.live-notif-card{pointer-events:auto;display:block;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px #0002;text-decoration:none;animation:notif-in .22s ease-out}
-.live-notif-card b{display:block;font-size:.9rem;margin:0 24px 4px 0}.live-notif-card span{display:block;font-size:.8rem;color:var(--mut);line-height:1.35}.live-notif-close{float:right;border:0;background:transparent;color:var(--mut);padding:0 3px;font-size:1.15rem;min-height:24px}
-@keyframes notif-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
-.dlg{padding:17px 15px calc(15px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0}
-.dash-notif{width:40px;height:40px;border-radius:13px}
-.community-search input{padding:9px 0!important}
-.community-search-submit,.funnel-btn{font-size:.82rem;padding:8px 10px;min-height:36px}
-.ct-cats button,.act-filters button{font-size:.8rem;padding:7px 11px;min-height:34px}
-@media(min-width:900px){nav a{padding:10px 12px;font-size:.88rem}}
-
 </style>
 </head>
 <body>
 <div id="toast" role="status"></div>
-<div id="live-notification" role="status" aria-live="polite" aria-atomic="true"></div>
-<header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><span class="brand-lockup"><b>DropAffy</b></span><a id="top-action" class="btn" href="#/publish" hidden>＋ Publier</a></header>
+<header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><b>DropAffy</b></header>
 <main id="app"><p class="card mut" aria-busy="true">Chargement…</p></main>
 <nav id="nav" aria-label="Navigation principale" hidden></nav>
 <script type="module">
@@ -323,7 +278,7 @@ const MODULES = [
 const STATUS = {pending:'En attente', approved:'Publiée', rejected:'Refusée', expired:'Expirée', fulfilled:'Satisfaite'};
 
 // ===== src/contexts/state.js =====
-const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedTab:'offer', unreadNotifications:0, profileNeedsSetup:false};
+const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedTab:'offer', unreadNotifications:0};
 
 // ===== src/utils/format.js =====
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -587,61 +542,24 @@ async function loadSession() {
 }
 
 // ===== src/pages/auth.js =====
-function authView(onDone){
-  nav.hidden=true;topbar.hidden=true;
+function authView(onDone,mode='login'){
+  nav.hidden=true;topbar.hidden=true;const reg=mode==='register';
   app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>DropAffy</h1><p class="mut">Besoin ↔ Réseau ↔ Opportunité</p>
-  <div class="card"><p style="margin-top:0">Connectez-vous ou créez votre compte avec Google.</p>
-  <button class="full" id="google-auth">Continuer avec Google</button>
-  <p class="mut" style="font-size:12px;margin-bottom:0">Pour les nouveaux membres, votre profil sera complété après la première connexion.</p></div>
-  <details class="card"><summary><b>J’ai déjà un compte DropAffy</b></summary>
-  <p class="mut">Associez votre ancien compte à Google pour conserver votre portefeuille, vos ventes, vos publications et votre réseau.</p>
-  <form id="legacy-form"><label>Ancien numéro de téléphone<input id="legacy-phone" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
-  <label>Ancien mot de passe<input id="legacy-password" type="password" required autocomplete="current-password"></label>
-  <button class="full">Vérifier et associer mon compte Google</button></form>
-  <p class="mut" style="font-size:12px">Vous avez oublié votre ancien mot de passe ? Contactez l’assistance DropAffy avant de créer un nouveau compte. Les anciens comptes utilisent une adresse technique qui ne reçoit pas d’e-mails de réinitialisation.</p></details>
-  <p class="mut" style="font-size:12px;text-align:center">Mot de passe Google oublié ? <a href="https://accounts.google.com/signin/recovery" target="_blank" rel="noopener">Récupérer votre compte Google</a></p></div>`;
-  document.getElementById('google-auth').onclick=async()=>{
-    const b=document.getElementById('google-auth');b.disabled=true;b.textContent='Redirection vers Google…';
-    try{await q(sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+window.location.pathname}}));}
-    catch(_){b.disabled=false;b.textContent='Continuer avec Google';}
-  };
-  document.getElementById('legacy-form').onsubmit=async e=>{
-    e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;b.textContent='Vérification…';
-    const d=norm(document.getElementById('legacy-phone').value),password=document.getElementById('legacy-password').value;
-    if(!/^226\d{8}$/.test(d)){toast('Saisissez un numéro burkinabè valide à 8 chiffres.');b.disabled=false;b.textContent='Vérifier et associer mon compte Google';return;}
+  <form id="f" class="card">${reg?'<label>Nom complet<input id="n" required autocomplete="name"></label>':''}
+  <label>Numéro de téléphone<input id="p" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
+  <label>Mot de passe<input id="w" type="password" required minlength="8" autocomplete="${reg?'new-password':'current-password'}"></label>
+  ${reg?'<label>Numéro du parrain (facultatif)<input id="ref" type="tel" placeholder="Numéro de la personne qui vous a invité"></label>':''}
+  <button class="full">${reg?'Créer mon compte':'Se connecter'}</button></form>
+  <button class="alt full" id="sw">${reg?'J’ai déjà un compte':'Créer un compte'}</button></div>`;
+  document.getElementById('sw').onclick=()=>authView(onDone,reg?'login':'register');
+  document.getElementById('f').onsubmit=async e=>{e.preventDefault();
+    const d=norm(p.value),email=mail(d);
     try{
-      await q(sb.auth.signInWithPassword({email:mail(d),password}));
-      const linked=await q(sb.auth.linkIdentity({provider:'google',options:{redirectTo:window.location.origin+window.location.pathname}}));
-      if(linked?.url) window.location.assign(linked.url); else throw new Error('URL de liaison Google indisponible');
-      b.textContent='Redirection vers Google…';
-    }catch(_){b.disabled=false;b.textContent='Vérifier et associer mon compte Google';}
-  };
+      if(reg){await q(sb.auth.signUp({email,password:w.value,options:{data:{full_name:n.value.trim(),phone:'+'+d}}}));const rf=document.getElementById('ref');if(rf&&rf.value.trim())await sb.rpc('set_referrer',{p_phone:rf.value})}
+      else await q(sb.auth.signInWithPassword({email,password:w.value}));
+      onDone();
+    }catch(_){}};
 }
-
-async function googleProfileSetup(){
-  nav.hidden=true;topbar.hidden=true;
-  const {data,error}=await sb.from('profiles').select('phone,full_name').eq('id',state.me.id).maybeSingle();
-  if(error)throw error;
-  if(data?.phone){state.profileNeedsSetup=false;return false;}
-  state.profileNeedsSetup=true;
-  const suggested=state.me.user_metadata?.full_name||state.me.user_metadata?.name||data?.full_name||'';
-  app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>Finaliser votre profil</h1><p class="mut">Votre compte Google est connecté. Ajoutez ces informations pour utiliser DropAffy.</p>
-  <form id="google-profile-form" class="card"><label>Nom complet<input id="google-name" required autocomplete="name" value="${esc(suggested)}"></label>
-  <label>Numéro de téléphone<input id="google-phone" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
-  <button class="full">Enregistrer et continuer</button></form></div>`;
-  document.getElementById('google-profile-form').onsubmit=async e=>{
-    e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;b.textContent='Enregistrement…';
-    const d=norm(document.getElementById('google-phone').value),name=document.getElementById('google-name').value.trim();
-    if(!/^226\d{8}$/.test(d)){toast('Saisissez un numéro burkinabè valide à 8 chiffres.');b.disabled=false;b.textContent='Enregistrer et continuer';return;}
-    try{
-      await q(sb.from('profiles').update({full_name:name,phone:'+'+d}).eq('id',state.me.id));
-      await q(sb.auth.updateUser({data:{full_name:name,phone:'+'+d}}));
-      state.profileNeedsSetup=false;toast('Profil complété.');await onProfileSetupDone();
-    }catch(_){b.disabled=false;b.textContent='Enregistrer et continuer';}
-  };
-  return true;
-}
-async function onProfileSetupDone(){const s=await loadSession();state.me=s.user;state.isAdmin=s.admin;state.isAmbassador=s.amb;state.supportCats=s.cats;route();}
 
 // ===== src/pages/home.js (allégé) =====
 const by = rows => (rows || []).reduce((a, x) => (a[x.status] = (a[x.status] || 0) + 1, a), {});
@@ -788,57 +706,33 @@ function bindCommunityPicker(input,preview,initial=[]){
   render();return {getFiles:()=>files.map(x=>x.file),clear:()=>{files.forEach(x=>URL.revokeObjectURL(x.url));files=[];render();}};
 }
 
-const SKIND = {product:['La Centrale','#/product/'], property:['Immobilier','#/p/property/'], transport:['Transport','#/p/transport/'], offer:['Communauté · Offres','#/p/offer/'], search:['Communauté · Besoins','#/p/search/']};
+const SKIND = {product:['La Centrale','#/product/'], property:['Immobilier','#/p/property/'], transport:['Transport','#/p/transport/'], offer:['Communauté','#/p/offer/']};
 async function community() {
-  const feed = t => sb.from(t).select('*').eq('status', 'approved').order('created_at', {ascending:false}).limit(50);
-  const mine = t => sb.from(t).select('id,title,status,expires_at,images,category,city,description,created_at').eq('user_id', state.me.id).order('created_at', {ascending:false}).limit(30);
+  const feed = t => sb.from(t).select('*').eq('status', 'approved').order('created_at', {ascending:false}).limit(30);
+  const mine = t => sb.from(t).select('id,title,status,expires_at,images').eq('user_id', state.me.id).order('created_at', {ascending:false}).limit(20);
   const [o, s, mo, ms] = await Promise.all([feed('offers'), feed('searches'), mine('offers'), mine('searches')]);
-  const rows = [
-    ...((o.data || []).map(x => ({...x, k:'offer', own:false}))),
-    ...((s.data || []).map(x => ({...x, k:'search', own:false}))),
-    ...((mo.data || []).map(x => ({...x, k:'offer', own:true}))),
-    ...((ms.data || []).map(x => ({...x, k:'search', own:true})))
-  ];
-  const byId = new Map(); rows.forEach(x => byId.set(x.k + ':' + x.id, x));
-  const all = [...byId.values()].sort((a,b) => new Date(b.created_at||0)-new Date(a.created_at||0));
-  const imageMap = new Map();
-  await Promise.all(all.map(async r => imageMap.set(r.k+':'+r.id, await communitySignedImages(r.images||[]))));
-  const card = r => `<a class="card community-feed-card" data-kind="${r.k}" href="#/p/${r.k}/${r.id}">${communityGallery(imageMap.get(r.k+':'+r.id),'Photo de la publication')}<div class="row"><b>${esc(r.title)}</b>${r.own?`<span class="tag s">${esc(STATUS[r.status] || r.status)}</span>`:''}</div><span class="tag">${r.k==='offer'?'Offre':'Besoin'} · ${esc(r.category || 'Général')}</span> <span class="mut">${esc(r.city || '')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description||'').slice(0,110)}</p></a>`;
-  const topAction = document.getElementById('top-action');
-  if (topAction) { topAction.hidden = false; topAction.href = '#/publish'; topAction.textContent = '＋ Publier'; }
-  app.innerHTML = `<h1>Communauté</h1>
-    <div class="community-tools">
-      <form id="community-search-form" class="community-search">
-        <span aria-hidden="true">${icon('search')}</span>
-        <input id="community-q" type="search" placeholder="Rechercher dans la communauté…" aria-label="Rechercher dans la communauté">
-        <button type="submit" class="btn community-search-submit">Rechercher</button>
-      </form>
-      <div class="community-filter-row">
-        <button type="button" class="alt funnel-btn" id="community-funnel">${icon('filter')}<span>Filtrer</span></button>
-        <div class="community-filter-panel" id="community-filter-panel" hidden>
-          <label>Type<select id="community-kind"><option value="all">Tout</option><option value="offer">Offres</option><option value="search">Besoins</option></select></label>
-          <label>Ordre<select id="community-order"><option value="new">Plus récents</option><option value="old">Plus anciens</option></select></label>
-        </div>
-      </div>
-    </div>
-    <div id="community-feed">${all.map(card).join('') || '<p class="card mut">Aucune publication validée pour le moment.</p>'}</div>
-    <div id="community-search-results"></div>`;
-  const feedHost = document.getElementById('community-feed');
-  const resultHost = document.getElementById('community-search-results');
-  const qInput = document.getElementById('community-q');
-  const kind = document.getElementById('community-kind');
-  const order = document.getElementById('community-order');
-  const panel = document.getElementById('community-filter-panel');
-  let searched = false;
-  const apply = () => {
-    const q = searched ? qInput.value.trim().toLowerCase() : '';
-    const filtered = all.filter(x => (kind.value==='all'||x.k===kind.value) && (!q||[x.title,x.description,x.category,x.city].join(' ').toLowerCase().includes(q)));
-    filtered.sort((a,b) => (new Date(a.created_at||0)-new Date(b.created_at||0))*(order.value==='old'?1:-1));
-    feedHost.innerHTML = filtered.map(card).join('') || `<div class="card"><b>Aucun résultat satisfaisant.</b><p class="mut">Publiez directement votre besoin ou une offre pour solliciter le réseau.</p><div class="row wrap"><a class="btn" href="#/publish/search/${encodeURIComponent(qInput.value.trim())}">Publier un besoin</a><a class="btn alt" href="#/publish/offer/${encodeURIComponent(qInput.value.trim())}">Publier une offre</a></div></div>`;
+  const tab = state.feedTab, list = (tab === 'offer' ? o : s).data || [];
+  const my = [...(mo.data || []).map(x => ({...x, k:'offer'})), ...(ms.data || []).map(x => ({...x, k:'search'}))];
+  const all=[...list,...my];const imageMap=new Map();
+  await Promise.all(all.map(async r=>{if(!imageMap.has(r.id))imageMap.set(r.id,await communitySignedImages(r.images||[]));}));
+  const card=(r,k)=>`<a class="card" href="#/p/${k}/${r.id}">${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b>${esc(r.title)}</b><br><span class="tag">${esc(r.category || 'Général')}</span><span class="mut">${esc(r.city || '')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description).slice(0, 110)}</p></a>`;
+  app.innerHTML = `<div class="row"><h1>Communauté</h1><a class="btn" href="#/publish">Publier</a></div>
+  <form id="sf" class="card"><input id="sq" type="search" minlength="2" maxlength="80" required placeholder="Que cherchez-vous ? Produit, bien, transport, service…"><button class="full">Rechercher</button></form>
+  <div id="res"></div><div id="feed">
+  <div><button class="${tab === 'offer' ? '' : 'alt'}" data-t="offer">Offres</button><button class="${tab === 'search' ? '' : 'alt'}" data-t="search">Recherches</button></div>
+  ${list.map(r=>card(r,tab)).join('') || '<p class="card mut">Aucune publication validée pour le moment. Publiez la première.</p>'}
+  <h2>Mes publications</h2>${my.map(x=>`<a class="card" href="#/p/${x.k}/${x.id}">${communityGallery(imageMap.get(x.id),'Photo de ma publication')}<div class="row"><b>${esc(x.title)}</b><span class="tag s">${esc(STATUS[x.status] || x.status)}</span></div></a>`).join('') || '<p class="card mut">Vous n’avez rien publié.</p>'}</div>`;
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { state.feedTab = b.dataset.t; community(); });
+  document.getElementById('sf').onsubmit = async e => { e.preventDefault();
+    const t = document.getElementById('sq').value.trim(), res = document.getElementById('res'), fd = document.getElementById('feed');
+    res.innerHTML = '<p class="card mut" aria-busy="true">Recherche…</p>'; fd.hidden = true;
+    try {
+      const rows = await q(sb.rpc('search_network', {p_q:t}));
+      if (!rows.length) res.innerHTML = `<div class="card"><b>Rien ne correspond à « ${esc(t)} ».</b><p class="mut">Ni La Centrale, ni Immobilier, ni Transport, ni la Communauté ne répondent à ce besoin pour le moment. Publiez une recherche : le réseau pourra vous répondre.</p><a class="btn full" href="#/publish/search/${encodeURIComponent(t)}">Créer une recherche</a></div><button class="alt full" id="clr">Effacer la recherche</button>`;
+      else res.innerHTML = Object.keys(SKIND).filter(k => rows.some(r => r.kind === k)).map(k => `<h2>${SKIND[k][0]}</h2>` + rows.filter(r => r.kind === k).map(r => `<a class="card" href="${SKIND[k][1]}${r.id}"><b>${esc(r.title)}</b><br><span class="tag">${esc(r.subtitle)}</span>${r.price != null ? `<b>${fcfa(r.price)}</b> ` : ''}<span class="mut">${esc(r.city || '')}</span></a>`).join('')).join('') + '<button class="alt full" id="clr">Effacer la recherche</button>';
+      document.getElementById('clr').onclick = () => community();
+    } catch (_) { res.innerHTML = ''; fd.hidden = false; }
   };
-  document.getElementById('community-search-form').onsubmit = e => { e.preventDefault(); searched = true; apply(); resultHost.innerHTML=''; };
-  kind.onchange = apply; order.onchange = apply;
-  document.getElementById('community-funnel').onclick = () => { panel.hidden = !panel.hidden; };
 }
 
 // ===== src/pages/publish.js =====
@@ -850,7 +744,7 @@ function publish(kind,txt){
   <label>Photos (2 maximum · JPEG, PNG ou WebP)<input id="community-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="community-images-preview" class="image-picks"></div>
   <p class="mut">Les images sont automatiquement optimisées pour le mobile. Pas d’annonce immobilière, de produit pour La Centrale ni de recherche d’emploi. Une fois validée, la publication reste visible 5 jours.</p>
   <button class="full" type="submit">Envoyer pour validation</button></form>`;
-  if(kind==='search')document.getElementById('t').value='search';if(kind==='offer')document.getElementById('t').value='offer';if(txt)document.getElementById('ti').value=decodeURIComponent(txt);
+  if(kind==='search')document.getElementById('t').value='search';if(txt)document.getElementById('ti').value=decodeURIComponent(txt);
   const picker=bindCommunityPicker(document.getElementById('community-images-input'),document.getElementById('community-images-preview'));
   document.getElementById('f').onsubmit=async e=>{e.preventDefault();
     const form=e.currentTarget,btn=form.querySelector('button[type="submit"],button:not([type])'),t=document.getElementById('t'),ti=document.getElementById('ti'),d=document.getElementById('d'),c=document.getElementById('c'),v=document.getElementById('v'),files=picker.getFiles();
@@ -1296,35 +1190,6 @@ async function activities(a) {
   return activityHub();
 }
 
-function notificationTarget(n){
-  const req=n.notification_type==='contact_request'&&n.related_id;
-  const accepted=/accept/i.test(n.title||'');
-  const received=['nouvelle','annulée','annulee'].some(w=>(n.title||'').toLowerCase().includes(w));
-  if(n.notification_type==='support_reply')return '#/support/'+encodeURIComponent(n.related_id||'');
-  if(['support_technical','support_financial'].includes(n.notification_type))return '#/admin/support/'+encodeURIComponent(n.related_id||'');
-  if(req)return accepted?'#/contacts':'#/activity/relations?onglet='+(received?'recues':'envoyees')+'&demande='+encodeURIComponent(n.related_id);
-  return '#/activity';
-}
-async function markNotificationRead(id){
-  if(!id||!state.me)return;
-  const r=await sb.from('notifications').update({is_read:true}).eq('id',id).eq('user_id',state.me.id);
-  if(r.error)console.warn('Lecture notification non confirmée:',r.error);
-  await refreshNotificationBadge();
-}
-let liveNotifTimers=[];
-function showLiveNotification(n){
-  if(!n||n.user_id!==state.me?.id)return;
-  const host=document.getElementById('live-notification');if(!host)return;
-  const card=document.createElement('a');card.className='live-notif-card';card.href=notificationTarget(n);
-  const title=document.createElement('b');title.textContent=n.title||'Nouvelle notification';
-  const message=document.createElement('span');message.textContent=n.message||'Consultez votre activité pour en savoir plus.';
-  const close=document.createElement('button');close.type='button';close.className='live-notif-close';close.setAttribute('aria-label','Fermer');close.textContent='×';
-  close.onclick=e=>{e.preventDefault();e.stopPropagation();card.remove();};
-  card.append(close,title,message);
-  card.addEventListener('click',async e=>{e.preventDefault();await markNotificationRead(n.id);location.hash=card.href.split('#')[1]||'#/activity';card.remove();});
-  host.prepend(card);while(host.children.length>3)host.lastElementChild.remove();
-  const timer=setTimeout(()=>card.remove(),8000);liveNotifTimers.push(timer);
-}
 async function refreshNotificationBadge(){
   if(!state.me)return;const r=await sb.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',state.me.id).eq('is_read',false);
   state.unreadNotifications=r.count||0;setNav();const badge=document.querySelector('.dash-notif');if(badge){const old=badge.querySelector('b');if(state.unreadNotifications){if(old)old.textContent=state.unreadNotifications>99?'99+':state.unreadNotifications;else badge.insertAdjacentHTML('beforeend',`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`);}else if(old)old.remove();}
@@ -1389,8 +1254,8 @@ async function renderPushControl(){
 async function notifications() {
   const nt=await q(sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(60));
   app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres.</p><div id="push-control" style="margin-bottom:14px"><div class="card mut">Vérification des notifications Push…</div></div>`+
-    (nt.map(n=>{const target=notificationTarget(n);return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
-  app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await markNotificationRead(el.dataset.notif);location.hash=el.getAttribute('href');}));
+    (nt.map(n=>{const req=n.notification_type==='contact_request'&&n.related_id;const accepted=/accept/i.test(n.title||'');const received=['nouvelle','annulée','annulee'].some(w=>(n.title||'').toLowerCase().includes(w));const target=n.notification_type==='support_reply'?'#/support/'+encodeURIComponent(n.related_id):(['support_technical','support_financial'].includes(n.notification_type)?'#/admin/support/'+encodeURIComponent(n.related_id):(req?(accepted?'#/contacts':'#/activity/relations?onglet='+(received?'recues':'envoyees')+'&demande='+encodeURIComponent(n.related_id)):'#/activity'));return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
+  app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await sb.from('notifications').update({is_read:true}).eq('id',el.dataset.notif).eq('user_id',state.me.id);await refreshNotificationBadge();location.hash=el.getAttribute('href');}));
   await refreshNotificationBadge();
   await renderPushControl();
 }
@@ -1636,8 +1501,8 @@ async function adminSupport(id) {
 // ===== src/pages/admin.js =====
 let adminTab='todo', adminQ='';
 async function admin(){
-  const [o,s,m,l,pr,tr,wd,tf,fq]=await Promise.all([sb.from('offers').select('*').eq('status','pending'),sb.from('searches').select('*').eq('status','pending'),
-    sb.from('profiles').select('id,full_name,phone,account_status').order('created_at',{ascending:false}).limit(200),sb.from('admin_logs').select('*').order('created_at',{ascending:false}).limit(30),sb.from('properties').select('*').eq('status','pending'),sb.from('transport_requests').select('*').eq('status','pending'),sb.from('withdrawal_requests').select('*,profiles!withdrawal_requests_user_id_fkey(full_name)').eq('status','pending').order('created_at'),sb.from('tarifs').select('code,amount'),sb.rpc('finance_sales_queue')]);
+  const [o,s,m,l,pr,tr,wd,tf,fq,sup]=await Promise.all([sb.from('offers').select('*').eq('status','pending'),sb.from('searches').select('*').eq('status','pending'),
+    sb.from('profiles').select('id,full_name,phone,account_status').order('created_at',{ascending:false}).limit(200),sb.from('admin_logs').select('*').order('created_at',{ascending:false}).limit(30),sb.from('properties').select('*').eq('status','pending'),sb.from('transport_requests').select('*').eq('status','pending'),sb.from('withdrawal_requests').select('*,profiles!withdrawal_requests_user_id_fkey(full_name)').eq('status','pending').order('created_at'),sb.from('tarifs').select('code,amount'),sb.rpc('finance_sales_queue'),sb.from('suppliers').select('id,display_name,category,city,created_by,created_at').eq('approval_status','pending').order('created_at',{ascending:true})]);
   const FQ=fq.data||{};
   const TF=Object.fromEntries((tf.data||[]).map(t=>[t.code,t.amount]));
   const P=[...(o.data||[]).map(x=>({...x,k:'offer'})),...(s.data||[]).map(x=>({...x,k:'search'})),...(pr.data||[]).map(x=>({...x,k:'property'})),...(tr.data||[]).map(x=>({...x,k:'transport'}))];
@@ -1646,7 +1511,7 @@ async function admin(){
   const PUB=Object.fromEntries(P.map(x=>[x.k+':'+x.id,x]));
   const ids=[...new Set((l.data||[]).map(x=>x.admin_id).filter(Boolean))];
   const nm=ids.length?Object.fromEntries((((await sb.from('profiles').select('id,full_name').in('id',ids)).data)||[]).map(x=>[x.id,x.full_name])):{};
-  const nTodo=P.length+(FQ.to_validate||[]).length, nMoney=(wd.data||[]).length+(FQ.to_pay||[]).length+(FQ.payouts||[]).length+(FQ.refunds||[]).length;
+  const nTodo=P.length+(FQ.to_validate||[]).length+(sup.data||[]).length, nMoney=(wd.data||[]).length+(FQ.to_pay||[]).length+(FQ.payouts||[]).length+(FQ.refunds||[]).length;
   const sec=(t,a,f)=>`<h2>${t} (${(a||[]).length})</h2>`+((a||[]).map(f).join('')||'<p class="card mut">Rien à traiter.</p>');
   const memberList=()=>{const t=adminQ.trim().toLowerCase(),tn=t.replace(/\s/g,'');
     const L=(m.data||[]).filter(x=>!t||(x.full_name||'').toLowerCase().includes(t)||(x.phone||'').replace(/\s/g,'').includes(tn));
@@ -1655,7 +1520,8 @@ async function admin(){
   const logItem=x=>{const d=x.details&&typeof x.details==='object'?Object.entries(x.details).filter(([,v])=>['string','number','boolean'].includes(typeof v)).slice(0,3).map(([k,v])=>`${esc(k)} : ${esc(v)}`).join(' · '):'';
     return `<div class="card"><b>${esc(String(x.action||'').replace(/_/g,' '))}</b><br><span class="mut">${dt(x.created_at)}${nm[x.admin_id]?' · '+esc(nm[x.admin_id]):''}${x.target_type?' · '+esc(x.target_type):''}</span>${d?`<br><span class="mut">${d}</span>`:''}</div>`;};
   const body={
-    todo:()=>sec('Publications à valider',P,x=>`<div class="card"><span class="tag${x.k==='search'?' s':''}">${{offer:'Offre',search:'Recherche',property:'Immobilier',transport:'Transport'}[x.k]}</span><b>${esc(x.title)}</b><p class="mut">${esc(x.description)}</p>${x.k==='search'?`<p class="mut">La Centrale : ${x.centrale_matches||0} produit(s) correspondant(s) · contact à ${fcfa((x.centrale_matches||0)>=3?TF.communaute_need_centrale_contact:TF.communaute_contact)}</p>`:x.k==='offer'?`<p class="mut">Contact à ${fcfa(TF.communaute_contact)}, ou ${fcfa(TF.communaute_offer_in_centrale_contact)} si l’offre est déjà dans La Centrale</p>`:''}
+    todo:()=>sec('Fiches fournisseurs à valider',sup.data,x=>`<div class="card"><div class="row"><b>${esc(x.display_name)}</b><span class="act-status pending">En attente</span></div><p class="mut">${esc(x.category||'Catégorie non précisée')} · ${esc(x.city||'Ville non précisée')}<br>Soumise le ${dt(x.created_at)}</p><div class="row"><button data-supplier-review="approved" data-i="${x.id}">Valider la fiche</button><button class="bad" data-supplier-review="rejected" data-i="${x.id}">Refuser</button></div></div>`)
+     +sec('Publications à valider',P,x=>`<div class="card"><span class="tag${x.k==='search'?' s':''}">${{offer:'Offre',search:'Recherche',property:'Immobilier',transport:'Transport'}[x.k]}</span><b>${esc(x.title)}</b><p class="mut">${esc(x.description)}</p>${x.k==='search'?`<p class="mut">La Centrale : ${x.centrale_matches||0} produit(s) correspondant(s) · contact à ${fcfa((x.centrale_matches||0)>=3?TF.communaute_need_centrale_contact:TF.communaute_contact)}</p>`:x.k==='offer'?`<p class="mut">Contact à ${fcfa(TF.communaute_contact)}, ou ${fcfa(TF.communaute_offer_in_centrale_contact)} si l’offre est déjà dans La Centrale</p>`:''}
    <button data-m="approved" data-k="${x.k}" data-i="${x.id}">Valider</button><button class="bad" data-m="rejected" data-k="${x.k}" data-i="${x.id}">Refuser</button></div>`)
      +sec('Ventes à valider par l’administration',FQ.to_validate,x=>`<div class="card"><b>${esc(x.title)}</b><br><span class="mut">${fcfa(x.amount)} dont ${fcfa(x.commission)} de commissions · ${esc(x.customer)}</span><br><button data-sv="1" data-i="${x.id}">Transmettre à l’ambassadeur</button><button class="bad" data-sv="0" data-i="${x.id}">Refuser</button></div>`),
     money:()=>sec('Retraits à traiter',wd.data,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="tag">${x.method==='orange_money'?'Orange Money':'Moov Money'}</span><br><span class="mut">${esc(x.profiles?.full_name)} · ${esc(x.phone)} · Réf. demande : ${esc(x.reference)}</span><br>
@@ -1676,6 +1542,13 @@ async function admin(){
   const wire=()=>{
   app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.t;draw()});
   const mq=document.getElementById('mq');if(mq)mq.oninput=()=>{adminQ=mq.value;document.getElementById('mlist').innerHTML=memberList();wire()};
+  app.querySelectorAll('[data-supplier-review]').forEach(b=>b.onclick=async()=>{const decision=b.dataset.supplierReview;let reason=null;
+    if(decision==='rejected'){reason=await askText('Motif du refus de cette fiche fournisseur ?',{title:'Refuser la fiche fournisseur',ok:'Confirmer le refus',danger:true});if(!reason)return;}
+    else if(!await askConfirm('Confirmer l’approbation de cette fiche fournisseur ? Elle deviendra active.',{title:'Valider le fournisseur',ok:'Approuver'}))return;
+    b.disabled=true;
+    try{await q(sb.rpc('admin_review_supplier',{p_id:b.dataset.i,p_decision:decision,p_reason:reason}));toast(decision==='approved'?'Fiche fournisseur approuvée.':'Fiche fournisseur refusée.');admin();}
+    catch(err){b.disabled=false;toast(err?.message||'Impossible de traiter cette fiche.');}
+  });
   app.querySelectorAll('[data-m]').forEach(b=>b.onclick=async()=>{let why=null;const x=PUB[b.dataset.k+':'+b.dataset.i]||{};
     if(b.dataset.m==='rejected'){why=await askText(`Motif du refus de « ${x.title||'cette publication'} » ?`,{ok:'Refuser',danger:true});if(!why)return}
     const inC=b.dataset.m==='approved'&&b.dataset.k==='offer'&&await askConfirm(`« ${x.title||'Cette offre'} » est-elle déjà présente dans La Centrale ?`,{ok:'Oui, déjà présente',cancel:'Non'});
@@ -1799,61 +1672,34 @@ async function catalogue() {
     <p class="mut" style="margin:0 0 12px">Recommandez ou revendez sans stock, et gagnez une commission.</p>
     ${ctBanner()}
     <div class="ct-steps"><span><b>1</b> Choisir un produit</span><span><b>2</b> Promouvoir</span><span><b>3</b> Être payé</span></div>
-    <div class="community-tools ct-tools">
-      <form id="ctf" class="community-search" role="search">
-        <span aria-hidden="true">${icon('search')}</span>
-        <input id="ctq" type="search" placeholder="Rechercher un produit…" value="${esc(ctState.q)}" aria-label="Rechercher un produit">
-        <button type="submit" class="btn community-search-submit">Rechercher</button>
-      </form>
-      <div class="community-filter-row">
-        <button type="button" class="alt funnel-btn" id="ct-funnel">${icon('filter')}<span>Catégories</span></button>
-        <div id="ctcats" class="ct-cats" hidden></div>
-      </div>
-    </div>
-    <div id="ctlist">${ctLoading()}</div>
-    <div id="ct-fallback"></div>`;
+    <form id="ctf" class="ct-search" role="search"><input id="ctq" type="search" placeholder="Que cherchez-vous ou voulez-vous vendre ?" value="${esc(ctState.q)}" aria-label="Rechercher un produit"></form>
+    <div id="ctcats" class="ct-cats"></div>
+    <div id="ctlist">${ctLoading()}</div>`;
   await ctLoadAff();
   const list = document.getElementById('ctlist'), cats = document.getElementById('ctcats');
-  const fallback = document.getElementById('ct-fallback');
   const catsRows = await centraleService.listCategories().catch(() => []);
   const renderCats = () => {
-    cats.innerHTML = [['', 'Toutes les catégories'], ...catsRows.map(c => [c, c])].map(([v, l]) =>
+    cats.innerHTML = [['', 'Tout'], ...catsRows.map(c => [c, c])].map(([v, l]) =>
       `<button type="button" class="${ctState.cat === v ? '' : 'alt'}" data-cat="${esc(v)}">${esc(l)}</button>`).join('');
     cats.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ctState.cat = b.dataset.cat; renderCats(); renderList(); });
   };
   async function renderList() {
-    list.innerHTML = ctLoading(); fallback.innerHTML = '';
+    list.innerHTML = ctLoading();
     try {
       const rows = await centraleService.listProducts({q:ctState.q, category:ctState.cat});
       const cert = rows.filter(r => r.certified), other = rows.filter(r => !r.certified);
+      const need = `<div class="card" style="margin-top:16px"><b>Vous ne trouvez pas ce qu’il vous faut ?</b>
+        <p class="mut">Publiez une recherche : le réseau pourra vous répondre.</p>
+        <a class="btn full" href="#/publish/search/${encodeURIComponent(ctState.q)}">Publier une recherche</a></div>`;
       list.innerHTML = (rows.length ? (cert.length ? `<h2>Fournisseurs certifiés</h2><div class="ct-grid">${cert.map(ctCardProduct).join('')}</div>` : '') +
         (other.length ? `<h2>${cert.length ? 'Autres produits' : 'Produits'}</h2><div class="ct-grid">${other.map(ctCardProduct).join('')}</div>` : '')
-        : `<div class="ct-empty card"><b>${esc(ctState.q ? 'Aucun produit ne correspond à « ' + ctState.q + ' ».' : 'Le catalogue est vide pour le moment.')}</b>${ctState.q ? 'Recherche dans le reste du réseau en cours…' : 'Essayez une autre catégorie ou modifiez votre recherche.'}</div>`);
-      if (!rows.length && ctState.q) await searchElsewhere(ctState.q);
+        : `<div class="ct-empty card"><b>${esc(ctState.q ? 'Aucun produit ne correspond à « ' + ctState.q + ' ».' : 'Le catalogue est vide pour le moment.')}</b>Essayez une autre catégorie ou modifiez votre recherche.</div>`) + need;
     } catch (_) {
       list.innerHTML = `<div class="card"><b>Impossible de charger le catalogue.</b><p class="mut">Vérifiez votre connexion puis réessayez.</p><button id="ctr" class="alt full">Réessayer</button></div>`;
       document.getElementById('ctr').onclick = renderList;
     }
   }
-  async function searchElsewhere(term) {
-    fallback.innerHTML = '<p class="card mut" aria-busy="true">Vérification dans la communauté, l’immobilier et le transport…</p>';
-    try {
-      const matches = await q(sb.rpc('search_network', {p_q:term}));
-      const groups = Object.keys(SKIND).filter(k => k!=='product' && matches.some(r => r.kind===k));
-      if (groups.length) {
-        fallback.innerHTML = `<h2>Résultats trouvés dans le réseau</h2>` + groups.map(k => `<h3>${SKIND[k][0]}</h3>` + matches.filter(r=>r.kind===k).map(r=>`<a class="card" href="${SKIND[k][1]}${r.id}"><b>${esc(r.title)}</b><br><span class="tag">${esc(r.subtitle||'')}</span>${r.price!=null?`<b>${fcfa(r.price)}</b> `:''}<span class="mut">${esc(r.city||'')}</span></a>`).join('')).join('');
-      } else {
-        fallback.innerHTML = `<div class="card"><b>Aucun résultat concordant dans le réseau.</b><p class="mut">Vous pouvez publier votre besoin dans la communauté afin que les membres vous répondent.</p><a class="btn full" href="#/publish/search/${encodeURIComponent(term)}">Publier un besoin dans la communauté</a></div>`;
-      }
-    } catch (_) {
-      fallback.innerHTML = `<div class="card"><b>La recherche dans le reste du réseau n’a pas abouti.</b><p class="mut">Vous pouvez tout de même publier votre besoin.</p><a class="btn full" href="#/publish/search/${encodeURIComponent(term)}">Publier un besoin dans la communauté</a></div>`;
-    }
-  }
   renderCats(); renderList();
-  const ctFunnel = document.getElementById('ct-funnel');
-  if (ctFunnel) ctFunnel.onclick = () => { cats.hidden = !cats.hidden; };
-  const topAction = document.getElementById('top-action');
-  if (topAction) topAction.hidden = true;
   document.getElementById('ctf').onsubmit = e => { e.preventDefault(); ctState.q = document.getElementById('ctq').value.trim(); renderList(); };
 }
 
@@ -2009,7 +1855,6 @@ async function route() {
   clearInterval(supportPoll); supportPoll = null;
   const my = ++rid;
   if (!state.me) { if (my === rid) authView(boot); return; }
-  if (state.profileNeedsSetup) { if (my === rid) { try { await googleProfileSetup(); } catch (_) { app.innerHTML='<p class="card">Impossible de charger votre profil. Réessayez.</p>'; } } return; }
   setNav();
   const [, k = '', a, b] = (location.hash || '#/').split('/');
   if (k === 'admin' && !state.isAdmin && !(a === 'support' && state.supportCats.length)) { if (my === rid) app.innerHTML = '<p class="card">Accès refusé : réservé aux administrateurs.</p>'; return; }
@@ -2026,10 +1871,7 @@ async function route() {
   }
 }
 async function boot() {
-  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; state.supportCats = s.cats;
-    if(state.me){const pf=await sb.from('profiles').select('phone').eq('id',state.me.id).maybeSingle();if(pf.error)throw pf.error;state.profileNeedsSetup=!pf.data?.phone;
-      await refreshNotificationBadge();sb.channel('dropaffy-user-events').on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},payload=>{refreshNotificationBadge();showLiveNotification(payload.new);}).on('postgres_changes',{event:'UPDATE',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe();}
-    route(); window.__dropaffyReady = true; }
+  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; state.supportCats = s.cats; await refreshNotificationBadge(); if(state.me){ sb.channel('dropaffy-user-events').on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe(); } route(); window.__dropaffyReady = true; }
   catch (_) { window.__dropaffyFail('Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.'); }
 }
 
