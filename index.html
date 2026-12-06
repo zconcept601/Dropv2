@@ -68,6 +68,7 @@ nav a.on{background:var(--tint);color:var(--brand)}
 .image-pick button{position:absolute;top:5px;right:5px;margin:0;padding:5px 9px;border-radius:10px;background:#8f2631}
 .image-pick small{display:block;padding:5px 8px;color:var(--mut)}
 
+.msg-list{display:flex;flex-direction:column;gap:10px;margin:14px 0}.msg-b{max-width:88%;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--sh);overflow-wrap:anywhere}.msg-b.mine{align-self:flex-end;background:#104A35;border-color:#267653}.msg-b .mut{display:block;margin-top:5px;font-size:.75rem}.support-contact{display:flex;gap:8px;flex-wrap:wrap}.support-contact .btn{flex:1;min-width:110px}
 @media(min-width:900px){main{max-width:720px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .btn.alt{background:var(--surface);color:var(--brand);border:1.5px solid var(--line);box-shadow:none}
@@ -277,7 +278,7 @@ const MODULES = [
 const STATUS = {pending:'En attente', approved:'Publiée', rejected:'Refusée', expired:'Expirée', fulfilled:'Satisfaite'};
 
 // ===== src/contexts/state.js =====
-const state = {me:null, isAdmin:false, isAmbassador:false, feedTab:'offer', unreadNotifications:0};
+const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedTab:'offer', unreadNotifications:0};
 
 // ===== src/utils/format.js =====
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -357,6 +358,7 @@ const P = {
   wallet:'<path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h14v-4"/><path d="M21 12h-4a2 2 0 0 0 0 4h4z"/>',
   trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  chat:'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-4.6a8.5 8.5 0 1 1 16.1-4.9z"/>',
   plus:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
   link:'<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
@@ -370,7 +372,7 @@ const ON = {
   '#/': h => h === '#/' || h.startsWith('#/m/'),
   '#/opportunities': h => /^#\/(opportunities|community|centrale|immobilier|transport|product|p\/|publish|seller)/.test(h),
   '#/activity': h => h.startsWith('#/activity'), '#/wallet': h => h === '#/wallet', '#/contacts': h => h === '#/contacts',
-  '#/evolution': h => h === '#/evolution', '#/notifications': h => h === '#/notifications', '#/profile': h => /^#\/(profile|admin)/.test(h),
+  '#/evolution': h => h === '#/evolution', '#/notifications': h => h === '#/notifications', '#/profile': h => /^#\/(profile|admin|support)/.test(h),
   '#/centrale': h => h.startsWith('#/centrale')};
 function setNav() {
   const h = location.hash || '#/'; nav.hidden = false; topbar.hidden = false;
@@ -534,8 +536,9 @@ function adminCentrale() { comingSoon('Administration La Centrale', '#/admin'); 
 // ===== src/services/auth.js =====
 async function loadSession() {
   const {data} = await sb.auth.getSession(); const user = data.session?.user || null; let admin = false, amb = false;
-  if (user) { const r = await sb.rpc('is_admin'); admin = r.data === true; const a = await sb.rpc('is_ambassador'); amb = a.data === true; }
-  return {user, admin, amb};
+  let cats = [];
+  if (user) { const r = await sb.rpc('is_admin'); admin = r.data === true; const a = await sb.rpc('is_ambassador'); amb = a.data === true; const sc = await sb.rpc('my_support_categories'); cats = sc.data || []; }
+  return {user, admin, amb, cats};
 }
 
 // ===== src/pages/auth.js =====
@@ -1232,13 +1235,14 @@ async function renderPushControl(){
   let sub=null;try{sub=await getPushSubscription();}catch(_){}
   const supported='Notification'in window&&'serviceWorker'in navigator&&'PushManager'in window;
   const permission=supported?Notification.permission:'unsupported';
-  host.innerHTML=`<div class="card" style="margin:0"><div class="row" style="align-items:center;justify-content:space-between"><b>Notifications sur cet appareil</b><span class="tag ${sub?'s':''}">${sub?'Activées':permission==='denied'?'Bloquées':supported?'Désactivées':'Non compatibles'}</span></div><p class="mut">Recevez les alertes de DropAffy même lorsque le site n’est pas ouvert. Aucun nom de membre ni aucune coordonnée ne sera affiché.</p>${supported?`<button class="full ${sub?'alt':''}" id="push-toggle">${sub?'Désactiver sur cet appareil':'Activer les notifications Push'}</button>`: '<p class="mut">Ouvrez DropAffy dans Chrome sur Android pour utiliser cette fonctionnalité.</p>'}<p class="mut" id="push-help" style="font-size:12px;margin-bottom:0">L’autorisation sera demandée uniquement après votre clic.</p></div>`;
+  const pushUnavailable = !supported || permission === 'denied';
+  host.innerHTML=`<div class="card" style="margin:0"><div class="row" style="align-items:center;justify-content:space-between"><b>Notifications sur cet appareil</b><span class="tag ${sub?'s':''}">${sub?'Activées':permission==='denied'?'Bloquées':supported?'Désactivées':'Non compatibles'}</span></div><p class="mut">Recevez les alertes de DropAffy même lorsque le site n’est pas ouvert. Aucun nom de membre ni aucune coordonnée ne sera affiché.</p>${pushUnavailable?'<p class="mut">Vos alertes restent visibles dans cette page. Besoin d’aide ?</p><a class="btn full" href="#/support/new">Écrire à l’assistance</a>':`<button class="full ${sub?'alt':''}" id="push-toggle">${sub?'Désactiver sur cet appareil':'Activer les notifications Push'}</button>`}<p class="mut" id="push-help" style="font-size:12px;margin-bottom:0">${pushUnavailable?'':'L’autorisation sera demandée uniquement après votre clic.'}</p></div>`;
   const btn=document.getElementById('push-toggle');if(btn)btn.onclick=async()=>{btn.disabled=true;try{if(sub){await disablePushNotifications();toast('Notifications Push désactivées sur cet appareil.');}else{await enablePushNotifications();toast('Notifications Push activées sur cet appareil.');}await renderPushControl();}catch(e){toast(e.message||'Impossible de configurer les notifications Push.');btn.disabled=false;}};
 }
 async function notifications() {
   const nt=await q(sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(60));
   app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres.</p><div id="push-control" style="margin-bottom:14px"><div class="card mut">Vérification des notifications Push…</div></div>`+
-    (nt.map(n=>{const req=n.notification_type==='contact_request'&&n.related_id;const accepted=/accept/i.test(n.title||'');const received=['nouvelle','annulée','annulee'].some(w=>(n.title||'').toLowerCase().includes(w));const target=req?(accepted?'#/contacts':'#/activity/relations?onglet='+(received?'recues':'envoyees')+'&demande='+encodeURIComponent(n.related_id)):'#/activity';return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
+    (nt.map(n=>{const req=n.notification_type==='contact_request'&&n.related_id;const accepted=/accept/i.test(n.title||'');const received=['nouvelle','annulée','annulee'].some(w=>(n.title||'').toLowerCase().includes(w));const target=n.notification_type==='support_reply'?'#/support/'+encodeURIComponent(n.related_id):(['support_technical','support_financial'].includes(n.notification_type)?'#/admin/support/'+encodeURIComponent(n.related_id):(req?(accepted?'#/contacts':'#/activity/relations?onglet='+(received?'recues':'envoyees')+'&demande='+encodeURIComponent(n.related_id)):'#/activity'));return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
   app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await sb.from('notifications').update({is_read:true}).eq('id',el.dataset.notif).eq('user_id',state.me.id);await refreshNotificationBadge();location.hash=el.getAttribute('href');}));
   await refreshNotificationBadge();
   await renderPushControl();
@@ -1330,9 +1334,9 @@ async function profile(){
   app.innerHTML=`<div class="prof-head"><span class="avatar" aria-hidden="true">${esc((p.full_name||'?').trim().charAt(0).toUpperCase())}</span><div><h1 style="margin:0">${esc(p.full_name)}</h1><p class="mut" style="margin:2px 0 0">${esc(sub||'Complétez votre profil')}</p></div></div>
   <p><span class="tag">Membre</span>${nAff?`<span class="tag ct-cert">Affilié · ${nAff} produit(s)</span>`:''}${ap.active?'<span class="tag s">Ambassadeur</span>':''}${state.isAdmin?'<span class="tag">Administrateur</span>':''}</p>
   <h2 class="act-section-h">Mon argent</h2><div class="stack">${row('#/wallet','wallet','Portefeuille')}${row('#/evolution','trend','Mon évolution')}</div>
-  <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}</div>
+  <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}${row('#/support','chat','Assistance','Une question ? Écrivez à notre équipe')}</div>
   <h2 class="act-section-h">Mon activité commerciale</h2><div class="stack">${row('#/seller','store','Mes fiches et produits','Créez des fiches fournisseurs et proposez des produits à La Centrale')}</div>${ambCard}
-  <h2 class="act-section-h">Compte</h2>
+  <h2 class="act-section-h">Compte</h2>${state.supportCats.length&&!state.isAdmin?`<div class="stack">${row('#/admin/support','chat','Bureau d’assistance',state.supportCats.map(c=>c==='technical'?'Technique':'Financier').join(' · '))}</div>`:''}
   <details class="card"><summary><b>Modifier mon profil</b></summary><form id="f"><label>Nom complet<input id="pfa" value="${esc(p.full_name)}" required></label>
   <label>Titre professionnel<input id="pfb" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="pfc" value="${esc(p.city||'')}"></label>
   <label>À propos<textarea id="pfd" rows="3">${esc(p.bio||'')}</textarea></label><p class="mut">Téléphone : ${esc(p.phone||'')} (non visible publiquement)</p>
@@ -1347,6 +1351,128 @@ async function profile(){
     try{const r=await sb.auth.updateUser({password:v.a});toast(r.error?'Échec : '+r.error.message:'Mot de passe modifié.')}catch(_){toast('Connexion instable. Réessayez.')}};
   const pa=g('payamb');if(pa)pa.onclick=async()=>{if(!await askConfirm('Débiter 1 500 FCFA de votre portefeuille pour 1 an d’abonnement ambassadeur ?',{ok:'Payer 1 500 FCFA'}))return;
     try{await q(sb.rpc('pay_ambassador_fee'));state.isAmbassador=true;toast('Statut ambassadeur activé.');profile()}catch(_){}};
+}
+
+
+// ===== Assistance par tickets (indépendante de la messagerie) =====
+let supportPoll = null;
+let supportAdminCategory = '';
+let supportAdminStatus = '';
+
+const supportCategoryLabel = c => c === 'technical' ? 'Technique' : c === 'financial' ? 'Financier' : 'Assistance';
+const supportStatusLabel = st => ({open:'En attente', answered:'Réponse reçue', closed:'Clôturée'}[st] || st || '—');
+const supportStatusClass = st => st === 'open' ? 'pending' : st === 'answered' ? 'fulfilled' : 'expired';
+const supportTicketCard = t => `<a class="card" href="#/support/${encodeURIComponent(t.id)}"><div class="row"><b>${esc(t.subject)}</b><span class="act-status ${supportStatusClass(t.status)}">${esc(supportStatusLabel(t.status))}</span></div><p class="mut">${esc(supportCategoryLabel(t.category))} · ${dt(t.last_message_at || t.created_at)}</p></a>`;
+const supportMessagesHtml = (rows, staffView=false) => `<div class="msg-list">${(rows||[]).map(m=>{
+  const mine = staffView ? !!m.from_staff : m.sender_id === state.me.id;
+  const author = m.from_staff ? 'Assistance DropAffy' : (staffView ? 'Membre' : 'Vous');
+  return `<div class="msg-b ${mine?'mine':''}"><b>${esc(author)}</b><div>${esc(m.content).replace(/\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`;
+}).join('')||'<p class="mut">Aucun message pour le moment.</p>'}</div>`;
+
+async function supportMember(a) {
+  if (!a) {
+    const tickets = await q(sb.from('support_tickets').select('*').order('last_message_at',{ascending:false}).limit(30));
+    app.innerHTML = `<a href="#/profile">← Profil</a><h1>Assistance</h1><p class="mut">Suivez vos demandes et échangez directement avec l’équipe DropAffy, séparément de la messagerie.</p><a class="btn full" href="#/support/new">＋ Nouvelle demande</a>${tickets.length?tickets.map(supportTicketCard).join(''):'<div class="card act-empty"><b>Aucune demande</b>Vous n’avez pas encore créé de ticket d’assistance.</div>'}`;
+    return;
+  }
+  if (a === 'new') {
+    app.innerHTML = `<a href="#/support">← Mes demandes</a><h1>Nouvelle demande</h1><form id="support-new" class="card">
+      <label>Catégorie<select id="support-category"><option value="technical">Technique</option><option value="financial">Financier</option></select></label>
+      <label>Objet<input id="support-subject" required minlength="3" maxlength="120" value="Notifications Push impossibles sur mon appareil"></label>
+      <label>Message<textarea id="support-message" rows="5" required></textarea></label>
+      <label>Téléphone (facultatif)<input id="support-phone" type="tel" autocomplete="tel"></label>
+      <p class="mut">Facultatif : votre numéro pour que l'assistance puisse vous joindre, y compris sur WhatsApp</p>
+      <button class="full">Envoyer la demande</button></form>`;
+    document.getElementById('support-new').onsubmit = async e => {
+      e.preventDefault();
+      const btn=e.currentTarget.querySelector('button');
+      const category=document.getElementById('support-category').value;
+      const subject=document.getElementById('support-subject').value.trim();
+      const message=document.getElementById('support-message').value.trim();
+      const tel=document.getElementById('support-phone').value.trim();
+      if(subject.length<3||subject.length>120||!message){toast('Vérifiez l’objet et le message.');return;}
+      btn.disabled=true;btn.textContent='Envoi…';
+      try {
+        const id=await q(sb.rpc('open_support_ticket',{p_category:category,p_subject:subject,p_message:message,p_phone:tel||null}));
+        location.hash='#/support/'+id;
+      } catch(_) { btn.disabled=false;btn.textContent='Envoyer la demande'; }
+    };
+    return;
+  }
+
+  const ticketId=decodeURIComponent(a);
+  const reload=async()=>{
+    const ticket=await q(sb.from('support_tickets').select('*').eq('id',ticketId).maybeSingle());
+    if(!ticket){clearInterval(supportPoll);supportPoll=null;app.innerHTML='<a href="#/support">← Mes demandes</a><div class="card">Demande introuvable.</div>';return;}
+    const messages=await q(sb.from('support_messages').select('*').eq('ticket_id',ticketId).order('created_at',{ascending:true}));
+    app.innerHTML=`<a href="#/support">← Mes demandes</a><h1>${esc(ticket.subject)}</h1>
+      <p><span class="tag">${esc(supportCategoryLabel(ticket.category))}</span><span class="act-status ${supportStatusClass(ticket.status)}">${esc(supportStatusLabel(ticket.status))}</span></p>
+      <p class="mut">Créée le ${dt(ticket.created_at)} · Dernière activité : ${dt(ticket.last_message_at||ticket.created_at)}</p>
+      ${supportMessagesHtml(messages)}
+      ${ticket.status==='closed'?'<div class="card mut">Cette demande est clôturée.</div>':`<form id="support-reply" class="card"><label>Votre réponse<textarea id="support-content" rows="3" required placeholder="Écrivez votre message…"></textarea></label><button class="full">Envoyer la réponse</button></form><button class="bad full" id="support-close">Clôturer cette demande</button>`}`;
+    const form=document.getElementById('support-reply');
+    if(form)form.onsubmit=async e=>{
+      e.preventDefault();const content=document.getElementById('support-content').value.trim();if(!content)return;
+      const btn=form.querySelector('button');btn.disabled=true;btn.textContent='Envoi…';
+      try{await q(sb.rpc('support_reply',{p_ticket_id:ticketId,p_content:content}));await reload();}
+      catch(_){btn.disabled=false;btn.textContent='Envoyer la réponse';}
+    };
+    const close=document.getElementById('support-close');
+    if(close)close.onclick=async()=>{
+      if(!await askConfirm('Clôturer cette demande d’assistance ?',{ok:'Clôturer',danger:true}))return;
+      try{await q(sb.rpc('support_close',{p_ticket_id:ticketId}));await reload();}catch(_){}
+    };
+  };
+  await reload();
+  supportPoll=setInterval(()=>{reload().catch(()=>{});},15000);
+}
+
+async function adminSupport(id) {
+  if(!state.supportCats.length){app.innerHTML='<a href="#/profile">← Profil</a><div class="card"><b>Accès refusé</b></div>';return;}
+  const fetchTickets=async(category='',status='')=>q(sb.rpc('list_support_tickets',{p_category:category||null,p_status:status||null}));
+  const escPhone=p=>String(p||'').replace(/\D/g,'');
+  const contactActions=(label,phone)=>{
+    const digits=escPhone(phone);
+    if(!digits)return `<div class="mut">${esc(label)} : non renseigné</div>`;
+    const wa=digits.startsWith('00')?digits.slice(2):digits;
+    return `<div class="card" style="box-shadow:none;margin:8px 0;padding:12px"><b>${esc(label)}</b><p class="mut">${esc(phone)}</p><div class="support-contact"><a class="btn alt" href="tel:+${digits}">Appeler</a><a class="btn alt" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a></div></div>`;
+  };
+  const statusOptions=[['','Toutes'],['open','En attente'],['answered','Réponse envoyée'],['closed','Clôturées']];
+  const categoryOptions=[['','Toutes'],...state.supportCats.map(c=>[c,supportCategoryLabel(c)])];
+  if(!id){
+    const tickets=await fetchTickets(supportAdminCategory,supportAdminStatus);
+    app.innerHTML=`<a href="#/profile">← Profil</a><h1>Bureau d’assistance</h1>
+      <div class="card"><label>Catégorie<select id="support-admin-category">${categoryOptions.map(([v,l])=>`<option value="${esc(v)}" ${supportAdminCategory===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+      <label>État<select id="support-admin-status">${statusOptions.map(([v,l])=>`<option value="${esc(v)}" ${supportAdminStatus===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label></div>
+      ${tickets.length?tickets.map(t=>`<a class="card" href="#/admin/support/${encodeURIComponent(t.id)}"><div class="row"><span class="tag">${esc(supportCategoryLabel(t.category))}</span>${t.status==='open'&&!t.last_from_staff?'<span class="act-status pending">À répondre</span>':`<span class="act-status ${supportStatusClass(t.status)}">${esc(t.status==='answered'?'Réponse envoyée':supportStatusLabel(t.status))}</span>`}</div><b>${esc(t.subject)}</b><p class="mut">${esc(t.member_name||'Membre')} · ${dt(t.last_message_at||t.created_at)}</p></a>`).join(''):'<div class="card act-empty"><b>Aucune demande</b>Aucun ticket ne correspond à ces filtres.</div>'}`;
+    document.getElementById('support-admin-category').onchange=e=>{supportAdminCategory=e.target.value;adminSupport();};
+    document.getElementById('support-admin-status').onchange=e=>{supportAdminStatus=e.target.value;adminSupport();};
+    return;
+  }
+  const tickets=await fetchTickets();
+  const ticket=(tickets||[]).find(t=>String(t.id)===String(id));
+  if(!ticket){app.innerHTML='<a href="#/admin/support">← Assistance</a><div class="card">Demande introuvable.</div>';return;}
+  const messages=await q(sb.from('support_messages').select('*').eq('ticket_id',id).order('created_at',{ascending:true}));
+  app.innerHTML=`<a href="#/admin/support">← Assistance</a><h1>${esc(ticket.subject)}</h1>
+    <p><span class="tag">${esc(supportCategoryLabel(ticket.category))}</span><span class="act-status ${supportStatusClass(ticket.status)}">${esc(ticket.status==='answered'?'Réponse envoyée':supportStatusLabel(ticket.status))}</span></p>
+    <div class="card"><b>${esc(ticket.member_name||'Membre')}</b><p class="mut">Demande créée le ${dt(ticket.created_at)}</p>
+      ${contactActions('Téléphone pour l’assistance',ticket.contact_phone)}
+      ${contactActions('Téléphone du compte',ticket.member_phone)}
+    </div>
+    ${supportMessagesHtml(messages,true)}
+    ${ticket.status==='closed'?'<div class="card mut">Cette demande est clôturée.</div>':`<form id="support-admin-reply" class="card"><label>Répondre au membre<textarea id="support-admin-content" rows="3" required placeholder="Votre réponse…"></textarea></label><button class="full">Envoyer la réponse</button></form><button class="bad full" id="support-admin-close">Clôturer cette demande</button>`}`;
+  const form=document.getElementById('support-admin-reply');
+  if(form)form.onsubmit=async e=>{
+    e.preventDefault();const content=document.getElementById('support-admin-content').value.trim();if(!content)return;
+    const btn=form.querySelector('button');btn.disabled=true;btn.textContent='Envoi…';
+    try{await q(sb.rpc('support_reply',{p_ticket_id:id,p_content:content}));adminSupport(id);}
+    catch(_){btn.disabled=false;btn.textContent='Envoyer la réponse';}
+  };
+  const close=document.getElementById('support-admin-close');
+  if(close)close.onclick=async()=>{
+    if(!await askConfirm('Clôturer cette demande d’assistance ?',{ok:'Clôturer',danger:true}))return;
+    try{await q(sb.rpc('support_close',{p_ticket_id:id}));adminSupport(id);}catch(_){}
+  };
 }
 
 // ===== src/pages/admin.js =====
@@ -1385,7 +1511,7 @@ async function admin(){
   const draw=()=>{
     const tabs=[['todo','À valider',nTodo],['money','Argent',nMoney],['members','Membres',0],['log','Journal',0]];
     app.innerHTML=`<a href="#/profile">← Profil</a><h1>Administration</h1>
-    <div class="grid" style="margin-bottom:12px"><a class="card" href="#/admin/centrale"><b>La Centrale</b><br><span class="tag s">Bientôt</span></a><a class="card" href="#/admin/finance"><b>Pilotage financier</b><br><span class="mut">Commissions, charges, réserve</span></a></div>
+    <div class="grid" style="margin-bottom:12px"><a class="card" href="#/admin/centrale"><b>La Centrale</b><br><span class="tag s">Bientôt</span></a><a class="card" href="#/admin/finance"><b>Pilotage financier</b><br><span class="mut">Commissions, charges, réserve</span></a><a class="card" href="#/admin/support"><b>Assistance</b><br><span class="mut">Demandes techniques et financières</span></a></div>
     <div class="act-subtabs">${tabs.map(([k,t,n])=>`<button class="${adminTab===k?'':'alt'}" data-t="${k}">${t}${n?` (${n})`:''}</button>`).join('')}</div>${body[adminTab]()}`;
     wire();
   };
@@ -1662,8 +1788,8 @@ async function centraleProduct(id) {
 }
 
 // ===== src/main.js =====
-const ROUTES = {'':home, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile,
-  admin:a => a === 'centrale' ? adminCentrale() : a === 'finance' ? adminFinance() : admin(), p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
+const ROUTES = {'':home, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile, support:supportMember,
+  admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
 
 async function centraleSupplier(sid) {
   sid = decodeURIComponent(sid || '');
@@ -1695,11 +1821,12 @@ function comingSoonCt(title, text) {
 
 let rid = 0;
 async function route() {
+  clearInterval(supportPoll); supportPoll = null;
   const my = ++rid;
   if (!state.me) { if (my === rid) authView(boot); return; }
   setNav();
   const [, k = '', a, b] = (location.hash || '#/').split('/');
-  if (k === 'admin' && !state.isAdmin) { if (my === rid) app.innerHTML = '<p class="card">Accès refusé : réservé aux administrateurs.</p>'; return; }
+  if (k === 'admin' && !state.isAdmin && !(a === 'support' && state.supportCats.length)) { if (my === rid) app.innerHTML = '<p class="card">Accès refusé : réservé aux administrateurs.</p>'; return; }
   const fn = ROUTES[k];
   if (!fn) { if (my === rid) app.innerHTML = '<p class="card">Page introuvable.</p>'; return; }
   if (my === rid) loading();
@@ -1713,12 +1840,12 @@ async function route() {
   }
 }
 async function boot() {
-  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; await refreshNotificationBadge(); if(state.me){ sb.channel('dropaffy-user-events').on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe(); } route(); window.__dropaffyReady = true; }
+  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; state.supportCats = s.cats; await refreshNotificationBadge(); if(state.me){ sb.channel('dropaffy-user-events').on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe(); } route(); window.__dropaffyReady = true; }
   catch (_) { window.__dropaffyFail('Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.'); }
 }
 
 window.addEventListener('hashchange', route);
-sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { state.me = null; state.isAdmin = false; state.isAmbassador = false; route(); } });
+sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { state.me = null; state.isAdmin = false; state.isAmbassador = false; state.supportCats = []; route(); } });
 boot();
 </script>
 </body>
