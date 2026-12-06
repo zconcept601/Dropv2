@@ -1,6 +1,5 @@
-
 // DropAffy — service worker : cache hors ligne + notifications Push.
-const V = 'dropaffy-v2-push';
+const V = 'dropaffy-v3-push';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'esm.sh', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -19,12 +18,16 @@ self.addEventListener('push', event => {
     badge: './icon-192.png',
     tag: data.tag || 'dropaffy-notification',
     renotify: true,
-    data: { url: data.url || './#/notifications' }
+    data: { url: data.url || '#/notifications' }
   }));
 });
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || './#/notifications', self.location.origin).href;
+  // Le lien est résolu par rapport au dossier de l'app (scope), pas à la racine du domaine :
+  // on ne garde que la partie « #/... » envoyée par le serveur.
+  const raw = String(event.notification.data?.url || '#/notifications');
+  const hash = raw.includes('#') ? raw.slice(raw.indexOf('#')) : '#/notifications';
+  const target = self.registration.scope.replace(/#.*$/, '') + hash;
   event.waitUntil((async () => {
     const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of wins) {
