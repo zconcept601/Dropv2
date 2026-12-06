@@ -264,7 +264,7 @@ if (!createClient) {
 // ===== src/config.js =====
 const SUPABASE_URL = 'https://gawppzkswaszrqbsazby.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_IPsMYGWKaOGMxLO6I6z_Ng_KqOEOBxj';
-const PUSH_VAPID_PUBLIC_KEY = 'BI1YNbM9Hp7iAZZs4s7hy0Bg3cs67gxMT8EhBteiqIHW9-gTU0g5q5QrnJDXOrwlva_1K1b1EclGh4B0qRiAcFQ';
+const PUSH_VAPID_PUBLIC_KEY = 'BDQEFK_mpffm0F2kHlYc23qu6hI2Gk-DKtztlgkUVEC3VAeKoM3ZOOyzJV6NtPHhuyYJIeaGqzMqEQBsRtTFai8';
 const PUSH_FUNCTION_URL = SUPABASE_URL + '/functions/v1/dropaffy-push';
 
 // ===== src/constants.js =====
@@ -1220,7 +1220,19 @@ async function enablePushNotifications(){
   if(permission!=='granted')throw new Error(permission==='denied'?'Les notifications sont bloquées dans les paramètres du navigateur. Autorisez-les pour DropAffy.':'Vous n’avez pas autorisé les notifications.');
   const reg=await navigator.serviceWorker.ready;
   let sub=await reg.pushManager.getSubscription();
-  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushBase64ToBytes(PUSH_VAPID_PUBLIC_KEY)});
+  const expectedKey=pushBase64ToBytes(PUSH_VAPID_PUBLIC_KEY);
+  if(sub){
+    const currentKey=sub.options.applicationServerKey;
+    const currentBytes=currentKey?new Uint8Array(currentKey):new Uint8Array();
+    const sameKey=currentBytes.length===expectedKey.length&&currentBytes.every((v,i)=>v===expectedKey[i]);
+    if(!sameKey){
+      try{await callPushFunction({action:'unsubscribe',endpoint:sub.endpoint});}
+      catch(e){console.warn('Ancien abonnement Push non supprimé côté serveur:',e);}
+      await sub.unsubscribe();
+      sub=null;
+    }
+  }
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:expectedKey});
   await callPushFunction({action:'subscribe',subscription:sub.toJSON()});
   return true;
 }
