@@ -278,7 +278,7 @@ const MODULES = [
 const STATUS = {pending:'En attente', approved:'Publiée', rejected:'Refusée', expired:'Expirée', fulfilled:'Satisfaite'};
 
 // ===== src/contexts/state.js =====
-const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedTab:'offer', unreadNotifications:0};
+const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedTab:'offer', unreadNotifications:0, profileNeedsSetup:false};
 
 // ===== src/utils/format.js =====
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -542,24 +542,61 @@ async function loadSession() {
 }
 
 // ===== src/pages/auth.js =====
-function authView(onDone,mode='login'){
-  nav.hidden=true;topbar.hidden=true;const reg=mode==='register';
+function authView(onDone){
+  nav.hidden=true;topbar.hidden=true;
   app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>DropAffy</h1><p class="mut">Besoin ↔ Réseau ↔ Opportunité</p>
-  <form id="f" class="card">${reg?'<label>Nom complet<input id="n" required autocomplete="name"></label>':''}
-  <label>Numéro de téléphone<input id="p" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
-  <label>Mot de passe<input id="w" type="password" required minlength="8" autocomplete="${reg?'new-password':'current-password'}"></label>
-  ${reg?'<label>Numéro du parrain (facultatif)<input id="ref" type="tel" placeholder="Numéro de la personne qui vous a invité"></label>':''}
-  <button class="full">${reg?'Créer mon compte':'Se connecter'}</button></form>
-  <button class="alt full" id="sw">${reg?'J’ai déjà un compte':'Créer un compte'}</button></div>`;
-  document.getElementById('sw').onclick=()=>authView(onDone,reg?'login':'register');
-  document.getElementById('f').onsubmit=async e=>{e.preventDefault();
-    const d=norm(p.value),email=mail(d);
+  <div class="card"><p style="margin-top:0">Connectez-vous ou créez votre compte avec Google.</p>
+  <button class="full" id="google-auth">Continuer avec Google</button>
+  <p class="mut" style="font-size:12px;margin-bottom:0">Pour les nouveaux membres, votre profil sera complété après la première connexion.</p></div>
+  <details class="card"><summary><b>J’ai déjà un compte DropAffy</b></summary>
+  <p class="mut">Associez votre ancien compte à Google pour conserver votre portefeuille, vos ventes, vos publications et votre réseau.</p>
+  <form id="legacy-form"><label>Ancien numéro de téléphone<input id="legacy-phone" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
+  <label>Ancien mot de passe<input id="legacy-password" type="password" required autocomplete="current-password"></label>
+  <button class="full">Vérifier et associer mon compte Google</button></form>
+  <p class="mut" style="font-size:12px">Vous avez oublié votre ancien mot de passe ? Contactez l’assistance DropAffy avant de créer un nouveau compte. Les anciens comptes utilisent une adresse technique qui ne reçoit pas d’e-mails de réinitialisation.</p></details>
+  <p class="mut" style="font-size:12px;text-align:center">Mot de passe Google oublié ? <a href="https://accounts.google.com/signin/recovery" target="_blank" rel="noopener">Récupérer votre compte Google</a></p></div>`;
+  document.getElementById('google-auth').onclick=async()=>{
+    const b=document.getElementById('google-auth');b.disabled=true;b.textContent='Redirection vers Google…';
+    try{await q(sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+window.location.pathname}}));}
+    catch(_){b.disabled=false;b.textContent='Continuer avec Google';}
+  };
+  document.getElementById('legacy-form').onsubmit=async e=>{
+    e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;b.textContent='Vérification…';
+    const d=norm(document.getElementById('legacy-phone').value),password=document.getElementById('legacy-password').value;
+    if(!/^226\d{8}$/.test(d)){toast('Saisissez un numéro burkinabè valide à 8 chiffres.');b.disabled=false;b.textContent='Vérifier et associer mon compte Google';return;}
     try{
-      if(reg){await q(sb.auth.signUp({email,password:w.value,options:{data:{full_name:n.value.trim(),phone:'+'+d}}}));const rf=document.getElementById('ref');if(rf&&rf.value.trim())await sb.rpc('set_referrer',{p_phone:rf.value})}
-      else await q(sb.auth.signInWithPassword({email,password:w.value}));
-      onDone();
-    }catch(_){}};
+      await q(sb.auth.signInWithPassword({email:mail(d),password}));
+      const linked=await q(sb.auth.linkIdentity({provider:'google',options:{redirectTo:window.location.origin+window.location.pathname}}));
+      if(linked?.url) window.location.assign(linked.url); else throw new Error('URL de liaison Google indisponible');
+      b.textContent='Redirection vers Google…';
+    }catch(_){b.disabled=false;b.textContent='Vérifier et associer mon compte Google';}
+  };
 }
+
+async function googleProfileSetup(){
+  nav.hidden=true;topbar.hidden=true;
+  const {data,error}=await sb.from('profiles').select('phone,full_name').eq('id',state.me.id).maybeSingle();
+  if(error)throw error;
+  if(data?.phone){state.profileNeedsSetup=false;return false;}
+  state.profileNeedsSetup=true;
+  const suggested=state.me.user_metadata?.full_name||state.me.user_metadata?.name||data?.full_name||'';
+  app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>Finaliser votre profil</h1><p class="mut">Votre compte Google est connecté. Ajoutez ces informations pour utiliser DropAffy.</p>
+  <form id="google-profile-form" class="card"><label>Nom complet<input id="google-name" required autocomplete="name" value="${esc(suggested)}"></label>
+  <label>Numéro de téléphone<input id="google-phone" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
+  <button class="full">Enregistrer et continuer</button></form></div>`;
+  document.getElementById('google-profile-form').onsubmit=async e=>{
+    e.preventDefault();const b=e.currentTarget.querySelector('button');b.disabled=true;b.textContent='Enregistrement…';
+    const d=norm(document.getElementById('google-phone').value),name=document.getElementById('google-name').value.trim();
+    if(!/^226\d{8}$/.test(d)){toast('Saisissez un numéro burkinabè valide à 8 chiffres.');b.disabled=false;b.textContent='Enregistrer et continuer';return;}
+    try{
+      await q(sb.from('profiles').update({full_name:name,phone:'+'+d}).eq('id',state.me.id));
+      await q(sb.auth.updateUser({data:{full_name:name,phone:'+'+d}}));
+      state.profileNeedsSetup=false;toast('Profil complété.');await onProfileSetupDone();
+    }catch(_){b.disabled=false;b.textContent='Enregistrer et continuer';}
+  };
+  return true;
+}
+async function onProfileSetupDone(){const s=await loadSession();state.me=s.user;state.isAdmin=s.admin;state.isAmbassador=s.amb;state.supportCats=s.cats;route();}
 
 // ===== src/pages/home.js (allégé) =====
 const by = rows => (rows || []).reduce((a, x) => (a[x.status] = (a[x.status] || 0) + 1, a), {});
@@ -1847,6 +1884,7 @@ async function route() {
   clearInterval(supportPoll); supportPoll = null;
   const my = ++rid;
   if (!state.me) { if (my === rid) authView(boot); return; }
+  if (state.profileNeedsSetup) { if (my === rid) { try { await googleProfileSetup(); } catch (_) { app.innerHTML='<p class="card">Impossible de charger votre profil. Réessayez.</p>'; } } return; }
   setNav();
   const [, k = '', a, b] = (location.hash || '#/').split('/');
   if (k === 'admin' && !state.isAdmin && !(a === 'support' && state.supportCats.length)) { if (my === rid) app.innerHTML = '<p class="card">Accès refusé : réservé aux administrateurs.</p>'; return; }
@@ -1863,7 +1901,10 @@ async function route() {
   }
 }
 async function boot() {
-  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; state.supportCats = s.cats; await refreshNotificationBadge(); if(state.me){ sb.channel('dropaffy-user-events').on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe(); } route(); window.__dropaffyReady = true; }
+  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; state.supportCats = s.cats;
+    if(state.me){const pf=await sb.from('profiles').select('phone').eq('id',state.me.id).maybeSingle();if(pf.error)throw pf.error;state.profileNeedsSetup=!pf.data?.phone;
+      await refreshNotificationBadge();sb.channel('dropaffy-user-events').on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe();}
+    route(); window.__dropaffyReady = true; }
   catch (_) { window.__dropaffyFail('Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.'); }
 }
 
