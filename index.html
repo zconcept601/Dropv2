@@ -271,6 +271,10 @@ label{font-size:.8rem}
 nav{padding:5px;border-radius:22px}
 nav a{padding:7px 2px;font-size:.66rem}
 #toast{font-size:.88rem;padding:10px 14px}
+#live-notification{position:fixed;z-index:30;top:12px;left:50%;transform:translateX(-50%);width:min(94vw,440px);display:grid;gap:8px;pointer-events:none}
+.live-notif-card{pointer-events:auto;display:block;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px #0002;text-decoration:none;animation:notif-in .22s ease-out}
+.live-notif-card b{display:block;font-size:.9rem;margin:0 24px 4px 0}.live-notif-card span{display:block;font-size:.8rem;color:var(--mut);line-height:1.35}.live-notif-close{float:right;border:0;background:transparent;color:var(--mut);padding:0 3px;font-size:1.15rem;min-height:24px}
+@keyframes notif-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 .dlg{padding:17px 15px calc(15px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0}
 .dash-notif{width:40px;height:40px;border-radius:13px}
 .community-search input{padding:9px 0!important}
@@ -282,6 +286,7 @@ nav a{padding:7px 2px;font-size:.66rem}
 </head>
 <body>
 <div id="toast" role="status"></div>
+<div id="live-notification" role="status" aria-live="polite" aria-atomic="true"></div>
 <header class="top" id="top" hidden><span class="mark" aria-hidden="true">D</span><span class="brand-lockup"><b>DropAffy</b></span><a id="top-action" class="btn" href="#/publish" hidden>＋ Publier</a></header>
 <main id="app"><p class="card mut" aria-busy="true">Chargement…</p></main>
 <nav id="nav" aria-label="Navigation principale" hidden></nav>
@@ -1291,6 +1296,35 @@ async function activities(a) {
   return activityHub();
 }
 
+function notificationTarget(n){
+  const req=n.notification_type==='contact_request'&&n.related_id;
+  const accepted=/accept/i.test(n.title||'');
+  const received=['nouvelle','annulée','annulee'].some(w=>(n.title||'').toLowerCase().includes(w));
+  if(n.notification_type==='support_reply')return '#/support/'+encodeURIComponent(n.related_id||'');
+  if(['support_technical','support_financial'].includes(n.notification_type))return '#/admin/support/'+encodeURIComponent(n.related_id||'');
+  if(req)return accepted?'#/contacts':'#/activity/relations?onglet='+(received?'recues':'envoyees')+'&demande='+encodeURIComponent(n.related_id);
+  return '#/activity';
+}
+async function markNotificationRead(id){
+  if(!id||!state.me)return;
+  const r=await sb.from('notifications').update({is_read:true}).eq('id',id).eq('user_id',state.me.id);
+  if(r.error)console.warn('Lecture notification non confirmée:',r.error);
+  await refreshNotificationBadge();
+}
+let liveNotifTimers=[];
+function showLiveNotification(n){
+  if(!n||n.user_id!==state.me?.id)return;
+  const host=document.getElementById('live-notification');if(!host)return;
+  const card=document.createElement('a');card.className='live-notif-card';card.href=notificationTarget(n);
+  const title=document.createElement('b');title.textContent=n.title||'Nouvelle notification';
+  const message=document.createElement('span');message.textContent=n.message||'Consultez votre activité pour en savoir plus.';
+  const close=document.createElement('button');close.type='button';close.className='live-notif-close';close.setAttribute('aria-label','Fermer');close.textContent='×';
+  close.onclick=e=>{e.preventDefault();e.stopPropagation();card.remove();};
+  card.append(close,title,message);
+  card.addEventListener('click',async e=>{e.preventDefault();await markNotificationRead(n.id);location.hash=card.href.split('#')[1]||'#/activity';card.remove();});
+  host.prepend(card);while(host.children.length>3)host.lastElementChild.remove();
+  const timer=setTimeout(()=>card.remove(),8000);liveNotifTimers.push(timer);
+}
 async function refreshNotificationBadge(){
   if(!state.me)return;const r=await sb.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',state.me.id).eq('is_read',false);
   state.unreadNotifications=r.count||0;setNav();const badge=document.querySelector('.dash-notif');if(badge){const old=badge.querySelector('b');if(state.unreadNotifications){if(old)old.textContent=state.unreadNotifications>99?'99+':state.unreadNotifications;else badge.insertAdjacentHTML('beforeend',`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`);}else if(old)old.remove();}
@@ -1355,8 +1389,8 @@ async function renderPushControl(){
 async function notifications() {
   const nt=await q(sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(60));
   app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres.</p><div id="push-control" style="margin-bottom:14px"><div class="card mut">Vérification des notifications Push…</div></div>`+
-    (nt.map(n=>{const req=n.notification_type==='contact_request'&&n.related_id;const accepted=/accept/i.test(n.title||'');const received=['nouvelle','annulée','annulee'].some(w=>(n.title||'').toLowerCase().includes(w));const target=n.notification_type==='support_reply'?'#/support/'+encodeURIComponent(n.related_id):(['support_technical','support_financial'].includes(n.notification_type)?'#/admin/support/'+encodeURIComponent(n.related_id):(req?(accepted?'#/contacts':'#/activity/relations?onglet='+(received?'recues':'envoyees')+'&demande='+encodeURIComponent(n.related_id)):'#/activity'));return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
-  app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await sb.from('notifications').update({is_read:true}).eq('id',el.dataset.notif).eq('user_id',state.me.id);await refreshNotificationBadge();location.hash=el.getAttribute('href');}));
+    (nt.map(n=>{const target=notificationTarget(n);return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
+  app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await markNotificationRead(el.dataset.notif);location.hash=el.getAttribute('href');}));
   await refreshNotificationBadge();
   await renderPushControl();
 }
@@ -1994,7 +2028,7 @@ async function route() {
 async function boot() {
   try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; state.supportCats = s.cats;
     if(state.me){const pf=await sb.from('profiles').select('phone').eq('id',state.me.id).maybeSingle();if(pf.error)throw pf.error;state.profileNeedsSetup=!pf.data?.phone;
-      await refreshNotificationBadge();sb.channel('dropaffy-user-events').on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe();}
+      await refreshNotificationBadge();sb.channel('dropaffy-user-events').on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},payload=>{refreshNotificationBadge();showLiveNotification(payload.new);}).on('postgres_changes',{event:'UPDATE',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe();}
     route(); window.__dropaffyReady = true; }
   catch (_) { window.__dropaffyFail('Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.'); }
 }
