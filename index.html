@@ -1336,7 +1336,7 @@ async function profile(){
   <h2 class="act-section-h">Mon argent</h2><div class="stack">${row('#/wallet','wallet','Portefeuille')}${row('#/evolution','trend','Mon évolution')}</div>
   <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}${row('#/support','chat','Assistance','Une question ? Écrivez à notre équipe')}</div>
   <h2 class="act-section-h">Mon activité commerciale</h2><div class="stack">${row('#/seller','store','Mes fiches et produits','Créez des fiches fournisseurs et proposez des produits à La Centrale')}</div>${ambCard}
-  <h2 class="act-section-h">Compte</h2>${state.supportCats.length&&!state.isAdmin?`<div class="stack">${row('#/admin/support','chat','Bureau d’assistance',state.supportCats.map(c=>c==='technical'?'Technique':'Financier').join(' · '))}</div>`:''}
+  <h2 class="act-section-h">Compte</h2>${(state.isAdmin||state.supportCats.length)?`<div class="stack">${row('#/admin/support','chat','Bureau d’assistance',state.isAdmin?'Tous les tickets techniques et financiers':state.supportCats.map(c=>c==='technical'?'Technique':'Financier').join(' · '))}</div>`:''}
   <details class="card"><summary><b>Modifier mon profil</b></summary><form id="f"><label>Nom complet<input id="pfa" value="${esc(p.full_name)}" required></label>
   <label>Titre professionnel<input id="pfb" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="pfc" value="${esc(p.city||'')}"></label>
   <label>À propos<textarea id="pfd" rows="3">${esc(p.bio||'')}</textarea></label><p class="mut">Téléphone : ${esc(p.phone||'')} (non visible publiquement)</p>
@@ -1360,6 +1360,11 @@ let supportAdminCategory = '';
 let supportAdminStatus = '';
 
 const supportCategoryLabel = c => c === 'technical' ? 'Technique' : c === 'financial' ? 'Financier' : 'Assistance';
+const classifySupportCategory = (subject, message) => {
+  const text = `${subject || ''} ${message || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const financial = /\b(paiement|payer|paie|retrait|portefeuille|solde|commission|abonnement|transaction|remboursement|fcfa|argent|versement|facturation|facture|debit|credit|encaissement|transfert|orange money|moov money|frais|revenu|gain|somme|montant)\b/.test(text);
+  return financial ? 'financial' : 'technical';
+};
 const supportStatusLabel = st => ({open:'En attente', answered:'Réponse reçue', closed:'Clôturée'}[st] || st || '—');
 const supportStatusClass = st => st === 'open' ? 'pending' : st === 'answered' ? 'fulfilled' : 'expired';
 const supportTicketCard = t => `<a class="card" href="#/support/${encodeURIComponent(t.id)}"><div class="row"><b>${esc(t.subject)}</b><span class="act-status ${supportStatusClass(t.status)}">${esc(supportStatusLabel(t.status))}</span></div><p class="mut">${esc(supportCategoryLabel(t.category))} · ${dt(t.last_message_at || t.created_at)}</p></a>`;
@@ -1377,18 +1382,17 @@ async function supportMember(a) {
   }
   if (a === 'new') {
     app.innerHTML = `<a href="#/support">← Mes demandes</a><h1>Nouvelle demande</h1><form id="support-new" class="card">
-      <label>Catégorie<select id="support-category"><option value="technical">Technique</option><option value="financial">Financier</option></select></label>
-      <label>Objet<input id="support-subject" required minlength="3" maxlength="120" value="Notifications Push impossibles sur mon appareil"></label>
-      <label>Message<textarea id="support-message" rows="5" required></textarea></label>
+      <label>Objet<input id="support-subject" required minlength="3" maxlength="120" placeholder="Résumez votre problème en quelques mots"></label>
+      <label>Message<textarea id="support-message" rows="5" required placeholder="Décrivez ce qui se passe…"></textarea></label>
       <label>Téléphone (facultatif)<input id="support-phone" type="tel" autocomplete="tel"></label>
       <p class="mut">Facultatif : votre numéro pour que l'assistance puisse vous joindre, y compris sur WhatsApp</p>
       <button class="full">Envoyer la demande</button></form>`;
     document.getElementById('support-new').onsubmit = async e => {
       e.preventDefault();
       const btn=e.currentTarget.querySelector('button');
-      const category=document.getElementById('support-category').value;
       const subject=document.getElementById('support-subject').value.trim();
       const message=document.getElementById('support-message').value.trim();
+      const category=classifySupportCategory(subject,message);
       const tel=document.getElementById('support-phone').value.trim();
       if(subject.length<3||subject.length>120||!message){toast('Vérifiez l’objet et le message.');return;}
       btn.disabled=true;btn.textContent='Envoi…';
@@ -1401,7 +1405,12 @@ async function supportMember(a) {
   }
 
   const ticketId=decodeURIComponent(a);
-  const reload=async()=>{
+  const reload=async(preserveDraft=true)=>{
+    const oldInput=document.getElementById('support-content');
+    const draft=preserveDraft&&oldInput?oldInput.value:'';
+    const wasFocused=!!(oldInput&&document.activeElement===oldInput);
+    const selectionStart=wasFocused?oldInput.selectionStart:null;
+    const selectionEnd=wasFocused?oldInput.selectionEnd:null;
     const ticket=await q(sb.from('support_tickets').select('*').eq('id',ticketId).maybeSingle());
     if(!ticket){clearInterval(supportPoll);supportPoll=null;app.innerHTML='<a href="#/support">← Mes demandes</a><div class="card">Demande introuvable.</div>';return;}
     const messages=await q(sb.from('support_messages').select('*').eq('ticket_id',ticketId).order('created_at',{ascending:true}));
@@ -1410,11 +1419,13 @@ async function supportMember(a) {
       <p class="mut">Créée le ${dt(ticket.created_at)} · Dernière activité : ${dt(ticket.last_message_at||ticket.created_at)}</p>
       ${supportMessagesHtml(messages)}
       ${ticket.status==='closed'?'<div class="card mut">Cette demande est clôturée.</div>':`<form id="support-reply" class="card"><label>Votre réponse<textarea id="support-content" rows="3" required placeholder="Écrivez votre message…"></textarea></label><button class="full">Envoyer la réponse</button></form><button class="bad full" id="support-close">Clôturer cette demande</button>`}`;
+    const input=document.getElementById('support-content');
+    if(input&&preserveDraft){input.value=draft;if(wasFocused){input.focus({preventScroll:true});try{input.setSelectionRange(selectionStart,selectionEnd);}catch(_){}}}
     const form=document.getElementById('support-reply');
     if(form)form.onsubmit=async e=>{
       e.preventDefault();const content=document.getElementById('support-content').value.trim();if(!content)return;
       const btn=form.querySelector('button');btn.disabled=true;btn.textContent='Envoi…';
-      try{await q(sb.rpc('support_reply',{p_ticket_id:ticketId,p_content:content}));await reload();}
+      try{await q(sb.rpc('support_reply',{p_ticket_id:ticketId,p_content:content}));await reload(false);}
       catch(_){btn.disabled=false;btn.textContent='Envoyer la réponse';}
     };
     const close=document.getElementById('support-close');
@@ -1511,7 +1522,7 @@ async function admin(){
   const draw=()=>{
     const tabs=[['todo','À valider',nTodo],['money','Argent',nMoney],['members','Membres',0],['log','Journal',0]];
     app.innerHTML=`<a href="#/profile">← Profil</a><h1>Administration</h1>
-    <div class="grid" style="margin-bottom:12px"><a class="card" href="#/admin/centrale"><b>La Centrale</b><br><span class="tag s">Bientôt</span></a><a class="card" href="#/admin/finance"><b>Pilotage financier</b><br><span class="mut">Commissions, charges, réserve</span></a><a class="card" href="#/admin/support"><b>Assistance</b><br><span class="mut">Demandes techniques et financières</span></a></div>
+    <div class="grid" style="margin-bottom:12px"><a class="card" href="#/admin/centrale"><b>La Centrale</b><br><span class="tag s">Bientôt</span></a><a class="card" href="#/admin/finance"><b>Pilotage financier</b><br><span class="mut">Commissions, charges, réserve</span></a><a class="card" href="#/admin/support"><b>Assistance membres</b><br><span class="mut">Consulter et répondre à tous les tickets</span></a></div>
     <div class="act-subtabs">${tabs.map(([k,t,n])=>`<button class="${adminTab===k?'':'alt'}" data-t="${k}">${t}${n?` (${n})`:''}</button>`).join('')}</div>${body[adminTab]()}`;
     wire();
   };
