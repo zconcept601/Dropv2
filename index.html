@@ -91,7 +91,7 @@ nav a.x{display:none}
 
 
 /* ===== TABLEAU DE BORD ===== */
-.dash-head{margin:2px 0 16px}.dash-head .hello{margin:0 0 6px}.dash-notif{position:relative;display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:15px;background:var(--surface);border:1px solid var(--line);color:var(--brand);text-decoration:none}.dash-notif svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.dash-notif b{position:absolute;right:-5px;top:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:.68rem;display:grid;place-items:center}.dash-finance{margin-bottom:22px}.dash-finance .hero{margin-bottom:10px}.dash-expenses{margin:0;padding:13px 16px}.dash-expenses b{display:block;font-size:1.15rem;margin-top:2px}.dash-expenses>a,.dash-more{font-size:.82rem;font-weight:700;text-decoration:none;white-space:nowrap}.dash-section{margin-top:22px}.dash-section h2{margin-top:0}.dash-section>.row h2{margin-bottom:10px}.dash-tasks .card{margin-bottom:8px}.dash-opportunity{display:flex;flex-direction:column;gap:7px}.dash-progress .card{padding:14px;min-width:0}.dash-progress .stat b{font-size:1.25rem;overflow-wrap:anywhere}.dash-progress .mut{display:block;line-height:1.4}.dash-metric-icon{display:grid;place-items:center;width:34px;height:34px;margin-bottom:9px;border-radius:11px;background:var(--tint);color:var(--brand)}.dash-metric-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.dash-note{font-size:.8rem;color:var(--mut);margin:0 2px 4px}
+.dash-head{margin:2px 0 16px}.dash-head .hello{margin:0 0 6px}.nav-notif-count{display:inline-grid;place-items:center;min-width:17px;height:17px;padding:0 4px;margin-left:4px;border-radius:99px;background:var(--bad);color:#fff;font-size:.65rem;font-weight:800}.dash-notif{position:relative;display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:15px;background:var(--surface);border:1px solid var(--line);color:var(--brand);text-decoration:none}.dash-notif svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.dash-notif b{position:absolute;right:-5px;top:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:.68rem;display:grid;place-items:center}.dash-finance{margin-bottom:22px}.dash-finance .hero{margin-bottom:10px}.dash-expenses{margin:0;padding:13px 16px}.dash-expenses b{display:block;font-size:1.15rem;margin-top:2px}.dash-expenses>a,.dash-more{font-size:.82rem;font-weight:700;text-decoration:none;white-space:nowrap}.dash-section{margin-top:22px}.dash-section h2{margin-top:0}.dash-section>.row h2{margin-bottom:10px}.dash-tasks .card{margin-bottom:8px}.dash-opportunity{display:flex;flex-direction:column;gap:7px}.dash-progress .card{padding:14px;min-width:0}.dash-progress .stat b{font-size:1.25rem;overflow-wrap:anywhere}.dash-progress .mut{display:block;line-height:1.4}.dash-metric-icon{display:grid;place-items:center;width:34px;height:34px;margin-bottom:9px;border-radius:11px;background:var(--tint);color:var(--brand)}.dash-metric-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.dash-note{font-size:.8rem;color:var(--mut);margin:0 2px 4px}
 
 /* ===== CENTRALE ===== */
 .ct-banner{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;background:#FFF6DD;color:#7A5300;font-size:.78rem;font-weight:700;margin:0 0 12px;border:1px solid #FFE4A3}
@@ -275,7 +275,7 @@ const MODULES = [
 const STATUS = {pending:'En attente', approved:'Publiée', rejected:'Refusée', expired:'Expirée', fulfilled:'Satisfaite'};
 
 // ===== src/contexts/state.js =====
-const state = {me:null, isAdmin:false, isAmbassador:false, feedTab:'offer'};
+const state = {me:null, isAdmin:false, isAmbassador:false, feedTab:'offer', unreadNotifications:0};
 
 // ===== src/utils/format.js =====
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -373,7 +373,7 @@ const ON = {
 function setNav() {
   const h = location.hash || '#/'; nav.hidden = false; topbar.hidden = false;
   nav.innerHTML = TABS.map(([u, l, i, x]) => { const on = ON[u](h);
-    return `<a href="${u}" class="${on ? 'on' : ''} ${x ? 'x' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${l}</a>`; }).join('');
+    return `<a href="${u}" class="${on ? 'on' : ''} ${x ? 'x' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${l}${u==='#/notifications'&&state.unreadNotifications?`<b class="nav-notif-count">${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a>`; }).join('');
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -810,10 +810,21 @@ async function detail(type, id) {
 // ===== src/pages/contacts.js =====
 async function contacts(){
   const cs=await q(sb.from('contacts').select('*').order('created_at',{ascending:false}));
-  const rows=await Promise.all(cs.map(async c=>{const o=c.user_a===state.me.id?c.user_b:c.user_a;
-    const {data}=await sb.rpc('get_contact_details',{p_user_id:o});return data?.[0]}));
-  app.innerHTML=`<h1>Contacts</h1>`+(rows.filter(Boolean).map(r=>`<div class="card"><b>${esc(r.full_name)}</b> <span class="mut">${esc(r.professional_title||'')} ${esc(r.city||'')}</span><br>
-   <a class="btn" href="tel:${esc(r.phone)}">Appeler</a><a class="btn alt" href="https://wa.me/${esc(String(r.phone).replace(/\D/g,''))}">WhatsApp</a></div>`).join('')||'<p class="card mut">Vos mises en relation validées apparaîtront ici avec les coordonnées.</p>');
+  const rows=await Promise.all(cs.map(async c=>{
+    const other=c.user_a===state.me.id?c.user_b:c.user_a;
+    const {data,error}=await sb.rpc('get_contact_details',{p_user_id:other});
+    if(error) return null;
+    const d=data?.[0]; if(!d) return null;
+    return {id:c.id,other,created_at:c.created_at,details:d};
+  }));
+  const valid=rows.filter(Boolean);
+  app.innerHTML=`<h1>Mes contacts</h1><p class="mut">Les identités des membres restent confidentielles. Les coordonnées autorisées sont accessibles selon la validité de la publication.</p>`+
+    (valid.map((x,i)=>{const d=x.details;return `<article class="card" id="contact-${esc(x.id)}"><div class="row"><b>Contact DropAffy ${i+1}</b><span class="act-status accepted">Confirmé</span></div>
+      <p class="mut">Mise en relation du ${dt(x.created_at)}</p>
+      ${d.professional_title?`<p>${esc(d.professional_title)}</p>`:''}${d.city?`<p class="mut">${esc(d.city)}</p>`:''}
+      ${d.phone?`<div class="row" style="gap:8px"><a class="btn" href="tel:${esc(d.phone)}">Appeler</a><a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(String(d.phone).replace(/\D/g,''))}">WhatsApp</a></div>`:''}
+    </article>`}).join('')||'<p class="card mut">Vos mises en relation validées apparaîtront ici sous une identité confidentielle.</p>');
+  const params=new URLSearchParams((location.hash.split('?')[1]||''));const focus=params.get('contact');if(focus){const el=document.getElementById('contact-'+focus);if(el)el.scrollIntoView({behavior:'smooth',block:'center'});}
 }
 
 /* =========================================================================
@@ -976,46 +987,50 @@ async function activityPublications(statut) {
 
 // --- C. Mes mises en relation — deux requêtes distinctes côté serveur ---
 async function activityRelations(onglet, statut) {
-  const me = state.me.id;
-  onglet = onglet === 'envoyees' ? 'envoyees' : 'recues';
-  const isRecv = onglet === 'recues';
-  const col = isRecv ? 'recipient_id' : 'requester_id';
-
-  const baseQ = () => {
-    let x = sb.from('contact_requests').select('*').eq(col, me).order('created_at', {ascending:false}).limit(80);
-    if (statut) x = x.eq('status', statut);
-    return x;
-  };
-  const [listRes, recvTotalRes, sentTotalRes, due] = await Promise.all([
-    q(baseQ()),
-    sb.from('contact_requests').select('*', {count:'exact', head:true}).eq('recipient_id', me),
-    sb.from('contact_requests').select('*', {count:'exact', head:true}).eq('requester_id', me),
-    dueInfo()
+  const me=state.me.id; onglet=onglet==='envoyees'?'envoyees':'recues';
+  const isRecv=onglet==='recues',col=isRecv?'recipient_id':'requester_id';
+  const baseQ=()=>{let x=sb.from('contact_requests').select('*').eq(col,me).order('created_at',{ascending:false}).limit(80);if(statut)x=x.eq('status',statut);return x;};
+  const [listRes,recvTotalRes,sentTotalRes,due]=await Promise.all([
+    q(baseQ()),sb.from('contact_requests').select('id',{count:'exact',head:true}).eq('recipient_id',me),
+    sb.from('contact_requests').select('id',{count:'exact',head:true}).eq('requester_id',me),dueInfo()
   ]);
-  const list = listRes || [];
-  const totalRecv = recvTotalRes.count || 0;
-  const totalSent = sentTotalRes.count || 0;
-  const statuts = [['', 'Toutes'], ['pending', 'En attente'], ['accepted', 'Acceptées'], ['rejected', 'Refusées'], ['cancelled', 'Annulées']];
-  app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mes mises en relation</h1>
-    ${dueCard(due)}
-    <div class="act-subtabs">
-      <button class="${onglet === 'recues' ? '' : 'alt'}" data-o="recues">Reçues (${totalRecv})</button>
-      <button class="${onglet === 'envoyees' ? '' : 'alt'}" data-o="envoyees">Envoyées (${totalSent})</button>
-    </div>
-    <div class="act-filters">${statuts.map(([k, l]) => `<button class="${statut === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
-    <div id="list">${list.map(r => { const rec = r.recipient_id === me; return `<div class="card">
-      <div class="row"><b>${rec ? 'Reçue' : 'Envoyée'}</b><span class="act-status ${r.status}">${esc(RST[r.status] || r.status)}</span></div>
-      <span class="mut">${dt(r.created_at)}</span>
-      <p style="margin:6px 0">${esc(r.message || '(sans message)')}</p>
-      ${r.status === 'pending' ? (rec ? `<button data-a="accepted" data-i="${r.id}">Accepter</button><button class="alt" data-a="rejected" data-i="${r.id}">Refuser</button>` : `<button class="alt" data-a="cancelled" data-i="${r.id}">Annuler</button>`) : ''}
-    </div>`; }).join('') || `<div class="card act-empty"><b>Aucune demande ${isRecv ? 'reçue' : 'envoyée'}${statut ? ' dans ce statut' : ''}.</b>${isRecv ? 'Les demandes de mise en relation qui vous sont adressées apparaîtront ici.' : 'Vos demandes de mise en relation apparaîtront ici.'}</div>`}</div>`;
-  bindPay(() => activityRelations(onglet, statut));
-  app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => activityRelations(b.dataset.o, statut));
-  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activityRelations(onglet, b.dataset.f));
-  app.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
-    if (b.dataset.a === 'accepted' && !await askConfirm('Accepter ? Des frais de mise en relation pourront être dus selon la publication.')) return;
-    try { await q(sb.from('contact_requests').update({status:b.dataset.a}).eq('id', b.dataset.i)); activityRelations(onglet, statut); } catch (_) {}
+  const list=listRes||[],totalRecv=recvTotalRes.count||0,totalSent=sentTotalRes.count||0;
+  const idsByType={offer:[],search:[]};list.forEach(r=>{if(idsByType[r.source_type])idsByType[r.source_type].push(r.source_id)});
+  const [offers,searches]=await Promise.all([
+    idsByType.offer.length?q(sb.from('offers').select('id,title,city').in('id',idsByType.offer)):[],
+    idsByType.search.length?q(sb.from('searches').select('id,title,city').in('id',idsByType.search)):[]
+  ]);
+  const sourceMap=new Map();[...(offers||[]),...(searches||[])].forEach(x=>sourceMap.set(x.id,x));
+  const statuts=[['','Toutes'],['pending','En attente'],['accepted','Acceptées'],['rejected','Refusées'],['cancelled','Annulées']];
+  const cards=list.map(r=>{
+    const rec=r.recipient_id===me,src=sourceMap.get(r.source_id),typeLabel=r.source_type==='search'?'Besoin / recherche':'Offre / proposition';
+    const title=src?.title||'Publication indisponible';
+    const detail=src?.city?` · ${esc(src.city)}`:'';
+    const action=r.status==='accepted'?(rec?'Mise en relation confirmée':'Votre demande a été acceptée'):
+      r.status==='rejected'?'Cette demande a été refusée':r.status==='cancelled'?'Cette demande a été annulée':(rec?'Vous devez répondre à cette demande':'En attente de réponse');
+    return `<article class="card" id="request-${esc(r.id)}"><div class="row"><b>${rec?'Demande reçue':'Demande envoyée'}</b><span class="act-status ${esc(r.status)}">${esc(RST[r.status]||r.status)}</span></div>
+      <div style="margin-top:8px"><span class="tag">${typeLabel}</span><h3 style="margin:7px 0 3px">${esc(title)}</h3><span class="mut">${detail.replace(/^ · /,'')} ${dt(r.created_at)}</span></div>
+      ${r.message?`<p style="margin:9px 0">${esc(r.message)}</p>`:''}<p class="mut">${action}</p>
+      ${r.status==='pending'?(rec?`<div class="row" style="gap:8px"><button data-a="accepted" data-i="${esc(r.id)}">Accepter</button><button class="alt" data-a="rejected" data-i="${esc(r.id)}">Refuser</button></div>`:`<button class="alt" data-a="cancelled" data-i="${esc(r.id)}">Annuler ma demande</button>`):''}
+      ${r.status==='accepted'?`<a class="btn full" href="#/contacts">Accéder à mes contacts</a>`:''}
+      ${src?`<a class="btn alt full" style="margin-top:7px" href="#/p/${r.source_type}/${encodeURIComponent(r.source_id)}">Consulter la publication</a>`:''}
+    </article>`;
+  }).join('');
+  app.innerHTML=`<a class="act-crumb" href="#/activity">← Activité</a><h1>Mes mises en relation</h1>${dueCard(due)}
+    <div class="act-subtabs"><button class="${onglet==='recues'?'':'alt'}" data-o="recues">Reçues (${totalRecv})</button><button class="${onglet==='envoyees'?'':'alt'}" data-o="envoyees">Envoyées (${totalSent})</button></div>
+    <div class="act-filters">${statuts.map(([k,l])=>`<button class="${statut===k?'':'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div id="list">${cards||`<div class="card act-empty"><b>Aucune demande ${isRecv?'reçue':'envoyée'}${statut?' dans ce statut':''}.</b><p class="mut">Les demandes associées à vos publications apparaîtront ici.</p></div>`}</div>`;
+  bindPay(()=>activityRelations(onglet,statut));
+  app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>activityRelations(b.dataset.o,statut));
+  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>activityRelations(onglet,b.dataset.f));
+  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{
+    const action=b.dataset.a,id=b.dataset.i;
+    if(action==='accepted'&&!await askConfirm('Accepter cette demande ? Des frais de mise en relation pourront être dus selon la publication.'))return;
+    if(action==='rejected'&&!await askConfirm('Refuser cette demande de mise en relation ?'))return;
+    if(action==='cancelled'&&!await askConfirm('Annuler définitivement cette demande en attente ?',{ok:'Annuler ma demande',danger:true}))return;
+    try{await q(sb.from('contact_requests').update({status:action}).eq('id',id).eq(action==='cancelled'?'requester_id':'recipient_id',me).eq('status','pending'));toast(action==='cancelled'?'Votre demande a été annulée.':action==='accepted'?'Mise en relation confirmée.':'Demande refusée.');if(action==='accepted'){location.hash='#/contacts';return;}activityRelations(onglet,statut);}catch(_){}
   });
+  const params=new URLSearchParams(location.hash.split('?')[1]||''),focus=params.get('demande');if(focus){const el=document.getElementById('request-'+focus);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.style.outline='2px solid var(--brand)';}}
 }
 
 // --- D. Mon espace commercial — contact / promotion / affiliation séparés ---
@@ -1170,10 +1185,16 @@ async function activities(a) {
   return activityHub();
 }
 
+async function refreshNotificationBadge(){
+  if(!state.me)return;const r=await sb.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',state.me.id).eq('is_read',false);
+  state.unreadNotifications=r.count||0;setNav();const badge=document.querySelector('.dash-notif');if(badge){const old=badge.querySelector('b');if(state.unreadNotifications){if(old)old.textContent=state.unreadNotifications>99?'99+':state.unreadNotifications;else badge.insertAdjacentHTML('beforeend',`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`);}else if(old)old.remove();}
+}
 async function notifications() {
-  const nt = await q(sb.from('notifications').select('*').order('created_at', {ascending:false}).limit(60));
-  app.innerHTML = `<h1>Notifications</h1>${nt.map(n => `<div class="card ${n.is_read ? '' : 'unread'}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message || '')}</span><br><span class="mut">${dt(n.created_at)}</span></div>`).join('') || '<p class="card mut">Rien de nouveau.</p>'}`;
-  if (nt.some(n => !n.is_read)) sb.from('notifications').update({is_read:true}).eq('is_read', false).then(() => {});
+  const nt=await q(sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(60));
+  app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres.</p>`+
+    (nt.map(n=>{const req=n.notification_type==='contact_request'&&n.related_id;const accepted=/accept/i.test(n.title||'');const received=['nouvelle','annulée','annulee'].some(w=>(n.title||'').toLowerCase().includes(w));const target=req?(accepted?'#/contacts':'#/activity/relations?onglet='+(received?'recues':'envoyees')+'&demande='+encodeURIComponent(n.related_id)):'#/activity';return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
+  app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await sb.from('notifications').update({is_read:true}).eq('id',el.dataset.notif).eq('user_id',state.me.id);await refreshNotificationBadge();location.hash=el.getAttribute('href');}));
+  await refreshNotificationBadge();
 }
 
 // ===== src/pages/opportunities.js =====
@@ -1645,7 +1666,7 @@ async function route() {
   }
 }
 async function boot() {
-  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; route(); window.__dropaffyReady = true; }
+  try { const s = await loadSession(); state.me = s.user; state.isAdmin = s.admin; state.isAmbassador = s.amb; await refreshNotificationBadge(); if(state.me){ sb.channel('dropaffy-user-events').on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+state.me.id},()=>refreshNotificationBadge()).subscribe(); } route(); window.__dropaffyReady = true; }
   catch (_) { window.__dropaffyFail('Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.'); }
 }
 
