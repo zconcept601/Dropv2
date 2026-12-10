@@ -540,7 +540,7 @@ async function adminCentrale() {
     const [sr, pr, subr] = await Promise.all([
       sb.from('suppliers').select('id,display_name,category,city,approval_status,active,created_at,review_note').order('created_at',{ascending:false}).limit(500),
       sb.from('products').select('id,supplier_id,title,description,category,price,commission,availability,status,created_at,image_url,review_note,suppliers(display_name)').order('created_at',{ascending:false}).limit(1000),
-      sb.from('supplier_subscriptions').select('supplier_id,amount,expires_at,subscription_type,created_at').order('expires_at',{ascending:false}).limit(1000)
+      sb.from('supplier_subscriptions').select('supplier_id,amount,expires_at,subscription_type').order('expires_at',{ascending:false}).limit(1000)
     ]);
     if (sr.error) throw sr.error; if (pr.error) throw pr.error; if (subr.error) throw subr.error;
     const suppliers=sr.data||[], products=pr.data||[], subscriptions=subr.data||[];
