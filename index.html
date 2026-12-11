@@ -1444,7 +1444,7 @@ async function evolution() {
   app.innerHTML = `<h1>Mon évolution</h1><div class="card"><div class="row"><b>6 derniers mois</b>${delta === null ? '' : `<span class="tag">${delta >= 0 ? '+' : ''}${delta} % de gains vs mois dernier</span>`}</div>
   <div class="bars">${S.map(x => `<div class="bar"><div class="col"><i class="bg" style="height:${Math.round(x.gains / max * 100)}%"></i><i class="bs" style="height:${Math.round(x.spent / max * 100)}%"></i></div><span>${x.m.slice(5)}/${x.m.slice(2, 4)}</span></div>`).join('')}</div>
   <p class="mut"><span class="dot bg"></span>Gains<span class="dot bs"></span>Dépenses</p></div>
-  <div class="grid"><div class="card stat"><b>${fcfa(d.gains_total)}</b><span class="mut">Gains cumulés</span></div><div class="card stat"><b>${fcfa(d.spent_total)}</b><span class="mut">Dépenses cumulées</span></div>
+  <div class="grid"><div class="card stat"><b>${fcfa((Number(commissionSummary?.gains_withdrawable)||0)+(Number(commissionSummary?.gains_reserved)||0)+(Number(commissionSummary?.gains_pending_validation)||0))}</b><span class="mut">Gains cumulés</span></div><div class="card stat"><b>${fcfa(d.spent_total)}</b><span class="mut">Dépenses cumulées</span></div>
   <div class="card stat"><b>${fcfa(d.withdrawn)}</b><span class="mut">Retraits payés</span></div><div class="card stat"><b>${d.contacts}</b><span class="mut">Mises en relation</span></div></div>`;
 }
 
@@ -1452,11 +1452,11 @@ async function evolution() {
 let filt = 'all';
 const WSTAT = {pending:'En attente', paid:'Payé', rejected:'Refusé', cancelled:'Annulé'};
 async function wallet() {
-  const [d, tx, cm, ac, wd, due] = await Promise.all([q(sb.rpc('member_dashboard')),
+  const [d, tx, cm, ac, wd, due, commissionSummary] = await Promise.all([q(sb.rpc('member_dashboard')),
     sb.from('wallet_transactions').select('*').order('created_at', {ascending:false}).limit(50),
     sb.from('commission_ledger').select('*').order('created_at', {ascending:false}).limit(50),
     sb.from('affiliate_commissions').select('amount,role,created_at').eq('beneficiary_id', state.me.id).in('role', ['affiliate','ambassador']).order('created_at', {ascending:false}).limit(50),
-    sb.from('withdrawal_requests').select('*').order('created_at', {ascending:false}).limit(30), dueInfo()]);
+    sb.from('withdrawal_requests').select('*').order('created_at', {ascending:false}).limit(30), dueInfo(), q(sb.rpc('member_commission_summary'))]);
   const rows = [...(cm.data || []).map(c => ({t:'gain', date:c.created_at, label:'Commission · 40 % d’un abonnement fournisseur', amt:c.amount, st:'Validé', ok:true})),
     ...(ac.data || []).map(c => ({t:'gain', date:c.created_at, label:c.role === 'affiliate' ? 'Commission · vente validée' : 'Commission ambassadeur · vente validée', amt:c.amount, st:'Validé', ok:true})),
     ...(tx.data || []).map(x => ({t:['payment', 'debit'].includes(x.transaction_type) ? 'spend' : 'recharge', date:x.created_at, label:x.description || x.transaction_type, amt:x.amount, st:x.status === 'completed' ? 'Terminé' : x.status, ok:x.status === 'completed'})),
@@ -1466,7 +1466,7 @@ async function wallet() {
   const show = rows.filter(r => filt === 'all' || r.t === filt), can = d.withdrawable >= d.min_withdrawal;
   app.innerHTML = `<h1>Mon portefeuille</h1><div class="card hero"><small>Gains retirables</small><b>${fcfa(d.withdrawable)}</b>
    <small>${d.withdrawal_pending > 0 ? 'Retrait en cours : ' + fcfa(d.withdrawal_pending) : 'Minimum de retrait : ' + fcfa(d.min_withdrawal)}</small></div>
-  <div class="grid"><div class="card stat"><b>${fcfa(d.gains_pending)}</b><span class="mut">Gains en attente ou réservés</span></div><div class="card stat"><b>${fcfa(d.gains_total)}</b><span class="mut">Gains cumulés</span></div>
+  <div class="grid"><div class="card stat"><b>${fcfa(commissionSummary?.gains_pending_validation||0)}</b><span class="mut">Gains en attente de validation</span></div><div class="card stat"><b>${fcfa(commissionSummary?.gains_reserved||0)}</b><span class="mut">Gains réservés / en délai</span></div><div class="card stat"><b>${fcfa((Number(commissionSummary?.gains_withdrawable)||0)+(Number(commissionSummary?.gains_reserved)||0)+(Number(commissionSummary?.gains_pending_validation)||0))}</b><span class="mut">Gains cumulés</span></div>
    <div class="card stat"><b>${fcfa(d.spent_total)}</b><span class="mut">Dépenses cumulées</span></div><div class="card stat"><b>${fcfa(d.wallet_balance)}</b><span class="mut">Solde pour payer</span></div></div>
   ${can ? `<form id="wf" class="card" style="margin-top:12px"><b>Retirer mes gains</b><p class="mut">Minimum ${fcfa(d.min_withdrawal)}. Votre demande est traitée par l’équipe sur votre numéro Mobile Money.</p>
    <label>Montant (FCFA)<input name="amount" type="number" inputmode="numeric" min="${d.min_withdrawal}" max="${d.withdrawable}" required></label>
@@ -1501,7 +1501,7 @@ async function profile(){
   <h2 class="act-section-h">Mon argent</h2><div class="stack">${row('#/wallet','wallet','Portefeuille')}${row('#/evolution','trend','Mon évolution')}</div>
   <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}${row('#/support','chat','Assistance','Une question ? Écrivez à notre équipe')}</div>
   <h2 class="act-section-h">Paramètres des notifications</h2><div id="push-control" style="margin-bottom:14px"><div class="card mut">Vérification des notifications Push…</div></div>
-  <h2 class="act-section-h">Départ de DropAffy</h2><div class="card"><b>Départ définitif et règlement des commissions</b><p class="mut">Avant la clôture, vous devez terminer les opérations déjà engagées qui nécessitent votre intervention. DropAffy vérifie ensuite votre conformité. Après validation, un délai de 10 jours précède le règlement de toutes vos commissions acquises, y compris les commissions réservées, puis la clôture définitive du compte.</p><p class="mut">DropAffy ne reprend pas les engagements que vous avez pris directement envers vos fournisseurs.</p><p class="mut">Pour demander votre départ, contactez l’assistance afin que l’équipe ouvre et suive la procédure de vérification.</p><a class="btn full" href="#/support">Contacter l’assistance</a></div>
+  <h2 class="act-section-h">Départ de DropAffy</h2><div class="card"><b>Départ définitif et règlement des commissions</b><p class="mut">Avant la clôture, vous devez terminer les opérations déjà engagées qui nécessitent votre intervention. DropAffy vérifie ensuite votre conformité. Après validation, un délai de 10 jours précède le règlement de toutes vos commissions acquises, y compris les commissions réservées, puis la clôture définitive du compte.</p><p class="mut">DropAffy ne reprend pas les engagements que vous avez pris directement envers vos fournisseurs.</p><p class="mut">Pour demander votre départ, contactez l’assistance afin que l’équipe ouvre et suive la procédure de vérification.</p><button class="full" id="departure-request">Demander mon départ définitif</button></div>
   <h2 class="act-section-h">Compte</h2>${(state.isAdmin||state.supportCats.length)?`<div class="stack">${row('#/admin/support','chat','Bureau d’assistance',state.isAdmin?'Tous les tickets techniques et financiers':state.supportCats.map(c=>c==='technical'?'Technique':'Financier').join(' · '))}</div>`:''}
   <details class="card"><summary><b>Modifier mon profil</b></summary><form id="f"><label>Nom complet<input id="pfa" value="${esc(p.full_name)}" required></label>
   <label>Titre professionnel<input id="pfb" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="pfc" value="${esc(p.city||'')}"></label>
@@ -1510,6 +1510,13 @@ async function profile(){
   <div class="stack">${state.isAdmin?row('#/admin','briefcase','Administration'):''}<button class="alt full" id="pw">Changer le mot de passe</button><button class="alt full" id="out">Se déconnecter</button></div>`;
   await renderPushControl();
   const g=id=>document.getElementById(id);
+  g('departure-request').onclick=async()=>{
+    if(!await askConfirm('Ouvrir une demande officielle de départ ? Les opérations déjà engagées devront être terminées et votre conformité sera vérifiée avant le délai de 10 jours.',{title:'Départ définitif de DropAffy',ok:'Ouvrir la demande'}))return;
+    const btn=g('departure-request');btn.disabled=true;btn.textContent='Ouverture…';
+    try{const id=await q(sb.rpc('open_support_ticket',{p_category:'financial',p_subject:'Demande de départ définitif de DropAffy',p_message:'Je demande l’ouverture de la procédure de départ définitif. Merci de vérifier les opérations en cours, ma conformité et le règlement de toutes mes commissions acquises, y compris réservées, selon le délai de 10 jours après validation.'}));location.hash='#/support/'+id;}
+    catch(_){btn.disabled=false;btn.textContent='Demander mon départ définitif';}
+  };
+
   g('f').onsubmit=async e=>{e.preventDefault();const btn=g('f').querySelector('button');btn.disabled=true;btn.textContent='Enregistrement…';
     try{await q(sb.from('profiles').update({full_name:g('pfa').value.trim(),professional_title:g('pfb').value.trim()||null,city:g('pfc').value.trim()||null,bio:g('pfd').value.trim()||null}).eq('id',me));toast('Profil enregistré.');profile()}catch(_){btn.disabled=false;btn.textContent='Enregistrer'}};
   g('out').onclick=async()=>{if(!await askConfirm('Se déconnecter de DropAffy ?',{ok:'Se déconnecter'}))return;await sb.auth.signOut()};
@@ -1759,20 +1766,15 @@ const DEMO_WA = '22600000000';
 
 // ===== src/services/centrale.js =====
 const centraleService = (() => {
-  const SEL = 'id,title,description,category,price,commission,availability,image_url,is_featured,suppliers(id,display_name,certified,city)';
-  const SEL_SUP = 'id,title,description,category,price,commission,availability,image_url,is_featured,suppliers!inner(id,display_name,certified,city)';
+  const SEL = 'id,title,description,category,price,commission,availability,image_url,is_featured';
   const shape = r => ({id:r.id, title:r.title, description:r.description || '', category:r.category || '', price:Number(r.price), commission:Number(r.commission),
-    availability:r.availability, featured:!!r.is_featured, sup:r.suppliers?.display_name || 'Fournisseur', city:r.suppliers?.city || '', certified:!!r.suppliers?.certified, supId:r.suppliers?.id || '',
+    availability:r.availability, featured:!!r.is_featured, sup:'Réseau DropAffy', city:'', certified:false, supId:'',
     image:r.image_url || '', conditions:'', rating:0, reviews:0});
   async function listProducts({q:term = '', category = ''} = {}) {
     let x = sb.from('products').select(SEL).eq('status', 'active').order('is_featured', {ascending:false}).order('created_at', {ascending:false}).limit(60);
     if (category) x = x.eq('category', category);
     const t = term.replace(/[%,()*]/g, ' ').trim();
     if (t) x = x.or(`title.ilike.%${t}%,description.ilike.%${t}%`);
-    return ((await q(x)) || []).map(shape);
-  }
-  async function listBySupplier(supId) {
-    const x = sb.from('products').select(SEL_SUP).eq('status', 'active').eq('suppliers.id', supId).order('created_at', {ascending:false}).limit(60);
     return ((await q(x)) || []).map(shape);
   }
   async function listCategories() {
@@ -1785,7 +1787,7 @@ const centraleService = (() => {
   }
   async function listReviews() { return []; }
   async function addReview() {}
-  return { listProducts, listBySupplier, listCategories, getProduct, listReviews, addReview };
+  return { listProducts, listCategories, getProduct, listReviews, addReview };
 })();
 
 // ===== src/pages/centrale/catalogue.js =====
@@ -1878,10 +1880,8 @@ async function centraleProduct(id) {
     st.aff = am.data?.status || 'none';
     st.affId = am.data?.id || null;
     st.rate = st.aff === 'active' ? 0.85 : 0.78;
-    if (!DEMO_MODE && !st.loaded) { st.loaded = true;
-      const pc = await sb.from('supplier_contacts').select('product_id').eq('user_id', state.me.id).eq('product_id', id).maybeSingle();
-      if (pc.data) { const r = await sb.rpc('contact_supplier', {p_product_id:id}); const c = r.data && r.data[0];
-        if (c) { st.c = 'paid'; st.wa = norm(c.whatsapp || ''); st.ph = c.phone || ''; } } }
+    const lead = await sb.from('product_leads').select('id,status').eq('user_id',state.me.id).eq('product_id',id).eq('kind','contact').in('status',['new','validated']).order('created_at',{ascending:false}).limit(1).maybeSingle();
+    st.c = lead.data ? 'requested' : 'none';
     const initial = (p.title || '?').trim().charAt(0).toUpperCase();
     app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}
       <h1>${esc(p.title)}</h1>
@@ -1890,7 +1890,7 @@ async function centraleProduct(id) {
       <div class="card"><div class="row"><b style="font-size:1.35rem">${fcfa(p.price)}</b><span class="ct-gain">Vous gagnez ${fcfa(ctGain(p, st.rate))}</span></div>
         <p style="margin:10px 0 0">${esc(p.description)}</p>
         ${p.conditions ? `<p class="mut" style="margin-top:10px"><b>Conditions :</b> ${esc(p.conditions)}</p>` : ''}
-        <p class="mut" style="margin-top:10px">Fournisseur : <b>${esc(p.sup)}</b>${p.city ? ' · ' + esc(p.city) : ''}</p></div>
+        <p class="mut" style="margin-top:10px">Offre référencée dans le réseau DropAffy. L’identité et les coordonnées du fournisseur restent confidentielles.</p></div>
       <div id="ctact"></div>
       <div id="ctrev"></div>
       <div class="ct-bar" id="ctbar" hidden><button class="alt" id="ctbPartner" hidden>Devenez partenaire</button><button id="ctbOrder">Commander</button></div>
@@ -1914,9 +1914,9 @@ async function centraleProduct(id) {
       setTimeout(() => { const i = document.getElementById('saleCustomer'); if (i) i.focus({preventScroll:true}); }, 350);
     };
     function drawAct() {
-      const contact = st.c === 'paid'
-        ? `<div class="card"><span class="tag ct-cert">Contact réglé</span><p class="mut" style="margin:6px 0 10px">Coordonnées de ${esc(p.sup)}.</p>${(st.wa || DEMO_MODE) ? `<a class="btn full" href="https://wa.me/${st.wa || DEMO_WA}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>` : ''}${st.ph ? `<a class="btn alt full" href="tel:${esc(st.ph)}">Appeler ${esc(st.ph)}</a>` : ''}</div>`
-        : `<button class="alt full" id="ctc">Contacter le fournisseur · 100 FCFA</button>`;
+      const contact = st.c === 'requested'
+        ? `<div class="card"><span class="tag ct-cert">Demande transmise</span><p class="mut">Votre demande de mise en relation officielle a été envoyée. L’équipe ou le responsable habilité assurera le suivi dans DropAffy.</p></div>`
+        : `<button class="alt full" id="ctc">Demander une mise en relation officielle</button>`;
       act.innerHTML = `${st.aff === 'active' ? '<div class="card"><span class="tag ct-cert">Affilié</span></div>'
           : st.aff === 'pending' ? '<div class="card"><span class="tag s">Demande en attente</span><button class="alt full" id="ctcancel">Annuler ma demande</button></div>'
           : '<div class="card ct-partner" id="ctpartner"><span class="tag">★ Commission plus élevée</span><p>Devenez affilié à ce produit et gagnez davantage sur chaque vente.</p><button class="full" id="ctaff">Devenez partenaire (commission plus élevée)</button></div>'}
@@ -1926,7 +1926,6 @@ async function centraleProduct(id) {
         <label>Téléphone du client<input id="salePhone" type="tel" required></label>
         <label>Quantité<input id="saleQuantity" type="number" min="1" max="1000" value="1" required></label>
         <button class="full" type="submit">Commander</button></form>
-        ${p.supId ? `<a class="btn alt full" href="#/centrale/f/${encodeURIComponent(p.supId)}">Découvrir les offres de ce fournisseur</a>` : ''}
         ${contact}`;
       document.getElementById('ctbPartner').hidden = st.aff !== 'none';
       watchBar();
@@ -1952,9 +1951,14 @@ async function centraleProduct(id) {
           toast('Commande enregistrée.'); location.hash = '#/activity/ventes'; } catch (_) {}
       };
       const c = document.getElementById('ctc');
-      if (c) c.onclick = async () => { if (!await askConfirm('Débiter 100 FCFA de votre portefeuille pour afficher les coordonnées du fournisseur ?',{ok:'Payer 100 FCFA'})) return;
-        if (DEMO_MODE) { st.c = 'paid'; st.wa = DEMO_WA; drawAct(); drawPrev(); return; }
-        try { const r = await q(sb.rpc('contact_supplier', {p_product_id:id})); st.c = 'paid'; st.wa = norm((r && r[0] ? r[0].whatsapp : '') || ''); st.ph = (r && r[0] ? r[0].phone : '') || ''; drawAct(); } catch (_) {} };
+      if (c) c.onclick = async () => {
+        if (!await askConfirm('Transmettre une demande de mise en relation à travers DropAffy ? Les coordonnées directes du fournisseur ne seront pas communiquées.',{ok:'Envoyer la demande'})) return;
+        c.disabled = true; c.textContent = 'Envoi…';
+        try {
+          await q(sb.from('product_leads').insert({user_id:state.me.id, product_id:id, kind:'contact', message:'Je souhaite une mise en relation officielle concernant ce produit.'}));
+          st.c = 'requested'; toast('Demande de mise en relation envoyée.'); drawAct();
+        } catch (_) { c.disabled = false; c.textContent = 'Demander une mise en relation officielle'; }
+      };
     }
     function drawPrev() {
       const pc = document.getElementById('pc'); if (!pc) return;
@@ -1984,20 +1988,8 @@ async function centraleProduct(id) {
 const ROUTES = {'':home, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile, support:supportMember,
   admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
 
-async function centraleSupplier(sid) {
-  sid = decodeURIComponent(sid || '');
-  app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}${ctLoading()}`;
-  try {
-    await ctLoadAff();
-    const rows = await centraleService.listBySupplier(sid);
-    const name = rows[0]?.sup || 'ce fournisseur';
-    app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}<h1>Offres de ${esc(name)}</h1>
-      ${rows[0]?.city ? `<p class="mut" style="margin-top:-8px">${esc(rows[0].city)}</p>` : ''}
-      ${rows.length ? `<div class="ct-grid">${rows.map(ctCardProduct).join('')}</div>` : `<div class="ct-empty card"><b>Aucune offre active pour ce fournisseur.</b>Revenez plus tard.</div>`}`;
-  } catch (_) {
-    app.innerHTML = `<a href="#/centrale">← La Centrale</a>${ctBanner()}<p class="card">Impossible de charger les offres de ce fournisseur.</p>`;
-  }
-}
+async function centraleSupplier(sid) { return catalogue(); }
+
 async function centraleRoot(a, b) {
   if (!a) return catalogue();
   if (a === 'p') return centraleProduct(b);
