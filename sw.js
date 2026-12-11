@@ -1,6 +1,20 @@
 // DropAffy — service worker : cache hors ligne + notifications Push.
-const V = 'dropaffy-v3-push';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const V = 'dropaffy-v4-modules';
+const SHELL = [
+  './', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+  'css/app.css',
+  'js/main.js', 'js/config.js', 'js/constants.js', 'js/state.js',
+  'js/components/ui.js',
+  'js/data/centrale-demo.js',
+  'js/utils/format.js',
+  'js/services/auth.js', 'js/services/centrale.js', 'js/services/push.js', 'js/services/supabase.js',
+  'js/pages/activity.js', 'js/pages/admin-centrale.js', 'js/pages/admin-finance.js', 'js/pages/admin.js',
+  'js/pages/auth.js', 'js/pages/coming-soon.js', 'js/pages/community.js', 'js/pages/contacts.js',
+  'js/pages/detail.js', 'js/pages/evolution.js', 'js/pages/forms.js', 'js/pages/home.js',
+  'js/pages/notifications.js', 'js/pages/opportunities.js', 'js/pages/profile.js', 'js/pages/publish.js',
+  'js/pages/seller.js', 'js/pages/soon.js', 'js/pages/support.js', 'js/pages/wallet.js',
+  'js/pages/centrale/catalogue.js', 'js/pages/centrale/index.js', 'js/pages/centrale/product.js'
+];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'fastly.jsdelivr.net', 'gcore.jsdelivr.net', 'esm.sh', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
@@ -49,6 +63,17 @@ async function networkFirst(req) {
     return res;
   } catch (_) { return (await cache.match(req)) || (await cache.match('./')) || (await cache.match('index.html')) || Response.error(); }
 }
+// Modules JS et CSS : toujours la version la plus récente (évite de mélanger d'anciens et de nouveaux
+// fichiers après une mise à jour). Le cache ne sert qu'en secours hors ligne ou si le réseau dépasse 4 s.
+async function assetNetworkFirst(req) {
+  const cache = await caches.open(V);
+  const net = fetch(req).then(res => { if (cacheable(res)) cache.put(req, res.clone()); return res; });
+  net.catch(() => {});
+  const hit = await cache.match(req);
+  if (!hit) return net.catch(() => Response.error());
+  try { return await Promise.race([net, new Promise((_, rej) => setTimeout(rej, 4000))]); }
+  catch (_) { return hit; }
+}
 async function cacheFirst(req) {
   const cache = await caches.open(V), hit = await cache.match(req);
   if (hit) return hit;
@@ -67,5 +92,8 @@ self.addEventListener('fetch', e => {
   if (url.hostname.endsWith('supabase.co')) return;
   if (req.mode === 'navigate') { e.respondWith(networkFirst(req)); return; }
   if (LIB_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(req)); return; }
-  if (url.origin === location.origin) e.respondWith(staleWhileRevalidate(req));
+  if (url.origin === location.origin) {
+    if (/\.(js|css)$/.test(url.pathname)) { e.respondWith(assetNetworkFirst(req)); return; }
+    e.respondWith(staleWhileRevalidate(req));
+  }
 });
