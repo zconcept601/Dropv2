@@ -422,15 +422,17 @@ function product(id) { return centraleProduct(id); }
 function immobilier() { comingSoon('Immobilier', '#/opportunities'); }
 function transport() { comingSoon('Transport', '#/opportunities'); }
 async function seller(supplierId) {
-  if (!state.isAmbassador && !state.isAdmin) {
-    app.innerHTML = '<a href="#/profile">← Profil</a><div class="card"><b>Accès réservé aux ambassadeurs</b><p class="mut">La gestion des fournisseurs est réservée aux ambassadeurs actifs.</p></div>';
-    return;
-  }
   const me = state.me.id;
   const statusLabel = v => ({pending:'En attente de validation',approved:'Approuvé',rejected:'Refusé',active:'Actif',draft:'Brouillon'}[v] || v || '—');
   if (!supplierId) {
-    const links = await q(sb.from('supplier_ambassadors').select('supplier_id,suppliers(id,display_name,category,city,approval_status,active,review_note)').eq('ambassador_id',me).order('created_at',{ascending:false}));
-    const suppliers = (links || []).map(x=>x.suppliers).filter(Boolean);
+    const [links, owned] = await Promise.all([
+      q(sb.from('supplier_ambassadors').select('supplier_id,suppliers(id,display_name,category,city,approval_status,active,review_note,created_by)').eq('ambassador_id',me).order('created_at',{ascending:false})),
+      q(sb.from('suppliers').select('id,display_name,category,city,approval_status,active,review_note,created_by').eq('created_by',me).order('created_at',{ascending:false}))
+    ]);
+    const supplierMap = new Map();
+    (links||[]).map(x=>x.suppliers).filter(Boolean).forEach(x=>supplierMap.set(x.id,x));
+    (owned||[]).forEach(x=>supplierMap.set(x.id,x));
+    const suppliers = [...supplierMap.values()];
     const ids = suppliers.map(x=>x.id);
     let priv = {}, counts = {}, subs = {};
     if (ids.length) {
@@ -451,10 +453,12 @@ async function seller(supplierId) {
     return;
   }
   const sid = decodeURIComponent(supplierId);
-  const link = await q(sb.from('supplier_ambassadors').select('supplier_id').eq('supplier_id',sid).eq('ambassador_id',me).maybeSingle());
-  if (!link && !state.isAdmin) { app.innerHTML='<a href="#/seller">← Mes fournisseurs</a><p class="card">Ce fournisseur ne vous est pas rattaché.</p>'; return; }
-  const [sup, pv, products, subscriptions] = await Promise.all([
+  const [sup, link] = await Promise.all([
     q(sb.from('suppliers').select('*').eq('id',sid).single()),
+    q(sb.from('supplier_ambassadors').select('supplier_id').eq('supplier_id',sid).eq('ambassador_id',me).maybeSingle())
+  ]);
+  if (!link && sup.created_by!==me && !state.isAdmin) { app.innerHTML='<a href="#/seller">← Mes fournisseurs</a><p class="card">Ce fournisseur ne vous est pas rattaché.</p>'; return; }
+  const [pv, products, subscriptions] = await Promise.all([
     q(sb.from('supplier_private').select('*').eq('supplier_id',sid).maybeSingle()),
     q(sb.from('products').select('id,title,description,category,price,commission,availability,status,review_note,created_at,offer_expires_at,image_url,affiliate_quota').eq('supplier_id',sid).order('created_at',{ascending:false})),
     q(sb.from('supplier_subscriptions').select('expires_at,included_offers,amount').eq('supplier_id',sid).order('expires_at',{ascending:false}).limit(1))
@@ -468,7 +472,7 @@ async function seller(supplierId) {
     <div class="card"><div class="row"><b>Informations fournisseur</b><button class="alt" id="editSupplier">Modifier</button></div><p class="mut">Nom réel : ${esc(pv?.real_name||'—')}<br>Téléphone : ${esc(pv?.phone||'—')}<br>WhatsApp : ${esc(pv?.whatsapp||'—')}<br>Adresse : ${esc(pv?.physical_address||'—')}<br>Notes : ${esc(pv?.notes||'—')}</p><p class="mut">Ces informations sont confidentielles et réservées aux personnes autorisées.</p></div>
     <div class="row"><h2>Produits (${products.length})</h2><span class="tag">${subActive?`${products.length}/${offerLimit} offres incluses`:'Abonnement inactif'}</span></div>
     ${!subActive?'<div class="card"><b>Abonnement fournisseur à activer</b><p class="mut">Aucun abonnement actif n’a été trouvé. L’ajout de produits est suspendu jusqu’à régularisation.</p></div>':''}
-    ${products.length?products.map(p=>`<div class="card"><div class="row"><b>${esc(p.title)}</b><span class="act-status ${p.status==='active'?'fulfilled':p.status==='rejected'?'rejected':'pending'}">${esc(statusLabel(p.status))}</span></div><p class="mut">${fcfa(p.price)} · Commission ${p.commission==null?'—':fcfa(p.commission)}<br>${esc(p.category||'Sans catégorie')} · ${esc(p.availability||'')}</p>${p.image_url?`<img src="${esc(p.image_url)}" alt="Photo de ${esc(p.title)}" style="width:100%;max-height:180px;object-fit:cover;border-radius:14px">`:''}${p.review_note?`<p class="mut">Retour admin : ${esc(p.review_note)}</p>`:''}<button class="alt" data-aff="${p.id}">Voir les affiliés</button><div id="aff-${p.id}"></div></div>`).join(''):'<div class="card act-empty"><b>Aucun produit</b>Ajoutez les produits de ce fournisseur après validation de sa fiche et activation de son abonnement.</div>'}
+    ${products.length?products.map(p=>`<div class="card"><div class="row"><b>${esc(p.title)}</b><span class="act-status ${p.status==='active'?'fulfilled':p.status==='rejected'?'rejected':'pending'}">${esc(statusLabel(p.status))}</span></div><p class="mut">${fcfa(p.price)} · Commission ${p.commission==null?'—':fcfa(p.commission)}<br>${esc(p.category||'Sans catégorie')} · ${esc(p.availability||'')}</p>${p.image_url?`<img src="${esc(p.image_url)}" alt="Photo de ${esc(p.title)}" style="width:100%;max-height:180px;object-fit:cover;border-radius:14px">`:''}${p.review_note?`<p class="mut">Retour admin : ${esc(p.review_note)}</p>`:''}${state.isAmbassador||state.isAdmin?`<button class="alt" data-aff="${p.id}">Voir les affiliés</button><div id="aff-${p.id}"></div>`:`<p class="mut">Les statistiques de vos produits sont disponibles dans Mon espace commercial.</p>`}</div>`).join(''):'<div class="card act-empty"><b>Aucun produit</b>Ajoutez les produits de ce fournisseur après validation de sa fiche et activation de son abonnement.</div>'}
     ${canAddProduct?'<button class="full" id="newProduct">＋ Ajouter un produit</button>':`<div class="card mut">${sup.approval_status!=='approved'?'La fiche fournisseur doit être approuvée avant l’ajout de produits.':!subActive?'Un abonnement actif est nécessaire.':'Le quota d’offres incluses est atteint. Les offres supplémentaires nécessitent le mécanisme de paiement prévu.'}</div>`}`;
   document.getElementById('editSupplier').onclick=()=>showSupplierForm(sup,pv||{});
   app.querySelectorAll('[data-aff]').forEach(b=>b.onclick=async()=>{
@@ -1129,11 +1133,12 @@ async function activityCommerce(onglet) {
   if (!section) {
     let managedProducts=[], partnerCount=0, contactCount=0, salesCount=0, affiliateCount=0;
     try {
-      if (state.isAmbassador || state.isAdmin) {
-        const links=await q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me));
-        const ids=(links||[]).map(x=>x.supplier_id).filter(Boolean);
-        if(ids.length) managedProducts=await q(sb.from('products').select('id,status').in('supplier_id',ids));
-      }
+      const [links,owned]=await Promise.all([
+        q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me)),
+        q(sb.from('suppliers').select('id').eq('created_by',me))
+      ]);
+      const ids=[...new Set([...(links||[]).map(x=>x.supplier_id),...(owned||[]).map(x=>x.id)].filter(Boolean))];
+      if(ids.length) managedProducts=await q(sb.from('products').select('id,status').in('supplier_id',ids));
     } catch(_) {}
     try { partnerCount=(await q(sb.from('affiliations').select('id',{count:'exact',head:true}).eq('affiliate_id',me).in('status',['active','pending'])))?.count||0; } catch(_) {}
     try { contactCount=(await q(sb.from('product_leads').select('id',{count:'exact',head:true}).eq('user_id',me).neq('kind','promote'))) ?.count||0; } catch(_) {}
@@ -1154,15 +1159,15 @@ async function activityCommerce(onglet) {
   if(section==='ventes') return activitySales('');
 
   if(section==='produits') {
-    if(!state.isAmbassador && !state.isAdmin) {
-      app.innerHTML=`${back}<h1>Gérer mes produits</h1><div class="card act-empty">La gestion des produits est réservée à l’ambassadeur responsable de la fiche fournisseur.</div>`; return;
-    }
-    const links=await q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me));
-    const ids=(links||[]).map(x=>x.supplier_id).filter(Boolean);
+    const [links,owned]=await Promise.all([
+      q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me)),
+      q(sb.from('suppliers').select('id').eq('created_by',me))
+    ]);
+    const ids=[...new Set([...(links||[]).map(x=>x.supplier_id),...(owned||[]).map(x=>x.id)].filter(Boolean))];
     const products=ids.length?await q(sb.from('products').select('id,title,description,category,price,commission,status,availability,image_url,created_at,offer_expires_at,review_note,supplier_id').in('supplier_id',ids).order('created_at',{ascending:false})):[];
     const affs=products.length?await q(sb.from('affiliations').select('product_id,status').in('product_id',products.map(x=>x.id))):[];
     const stats={};(affs||[]).forEach(a=>{stats[a.product_id] ||= {active:0,pending:0,total:0};stats[a.product_id].total++;if(a.status==='active')stats[a.product_id].active++;if(a.status==='pending')stats[a.product_id].pending++;});
-    app.innerHTML=`${back}<h1>Gérer mes produits</h1><p class="mut">Produits des fiches fournisseurs qui vous sont rattachées. Les modifications du contenu restent réservées au responsable de la fiche.</p>
+    app.innerHTML=`${back}<h1>Gérer mes produits</h1><p class="mut">Produits des fournisseurs que vous avez créés ou qui vous sont attribués. Les modifications du contenu restent soumises aux droits de gestion du fournisseur.</p>
       ${products.length?`<div class="stack">${products.map(x=>{const st=stats[x.id]||{active:0,pending:0,total:0};return `<button class="card" style="text-align:left" data-product-detail="${x.id}"><div class="row"><b>${esc(x.title)}</b><span class="act-status ${x.status==='active'?'fulfilled':x.status==='rejected'?'rejected':'pending'}">${esc(({active:'Publié',pending:'En attente',inactive:'Suspendu',rejected:'Refusé',draft:'Brouillon'})[x.status]||x.status)}</span></div><div class="row" style="align-items:center;margin-top:8px">${x.image_url?`<img src="${esc(x.image_url)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:12px">`:'<span class="ct-empty" style="width:72px;height:72px;display:grid;place-items:center">Photo</span>'}<span><b>${fcfa(x.price)}</b><br><span class="mut">${st.active} affilié(s) actif(s) · ${st.pending} en attente<br>${st.total} affiliation(s) au total</span></span><span class="tag">Consulter</span></div></button>`}).join('')}</div>`:'<div class="card act-empty"><b>Aucun produit rattaché</b><p class="mut">Les produits des fournisseurs que vous gérez apparaîtront ici.</p><a class="btn" href="#/seller">Gérer mes fiches fournisseurs</a></div>'}`;
     app.querySelectorAll('[data-product-detail]').forEach(b=>b.onclick=()=>{const x=products.find(p=>p.id===b.dataset.productDetail);if(!x)return;const st=stats[x.id]||{active:0,pending:0,total:0};openModal(`<div class="ct-modal-head"><b>Détails et statistiques</b><button class="alt" data-modal-close>Fermer ✕</button></div>${x.image_url?`<img class="ct-modal-photo" src="${esc(x.image_url)}" alt="${esc(x.title)}">`:''}<h2>${esc(x.title)}</h2><p class="mut">${esc(x.category||'Catégorie non précisée')} · ${esc(x.availability||'Disponibilité à confirmer')}</p><div class="card"><b>Prix : ${fcfa(x.price)}</b><p class="mut">Commission : ${x.commission==null?'—':fcfa(x.commission)}<br>Statut : ${esc(x.status)}<br>Créé le : ${dt(x.created_at)}<br>Fin de l’offre : ${dt(x.offer_expires_at)}</p><p>${esc(x.description||'Aucune description')}</p></div><div class="grid"><div class="card"><b>${st.active}</b><span class="mut">Affiliés actifs</span></div><div class="card"><b>${st.pending}</b><span class="mut">Demandes en attente</span></div><div class="card"><b>${st.total}</b><span class="mut">Affiliations totales</span></div></div><p class="mut">Pour modifier le prix, la description, la commission ou les photos, utilisez la gestion de la fiche fournisseur si vous en êtes le responsable.</p>`)});
     return;
@@ -1439,13 +1444,14 @@ async function wallet() {
   const show = rows.filter(r => filt === 'all' || r.t === filt), can = d.withdrawable >= d.min_withdrawal;
   app.innerHTML = `<h1>Mon portefeuille</h1><div class="card hero"><small>Gains retirables</small><b>${fcfa(d.withdrawable)}</b>
    <small>${d.withdrawal_pending > 0 ? 'Retrait en cours : ' + fcfa(d.withdrawal_pending) : 'Minimum de retrait : ' + fcfa(d.min_withdrawal)}</small></div>
-  <div class="grid"><div class="card stat"><b>${fcfa(d.gains_pending)}</b><span class="mut">Gains en attente</span></div><div class="card stat"><b>${fcfa(d.gains_total)}</b><span class="mut">Gains cumulés</span></div>
+  <div class="grid"><div class="card stat"><b>${fcfa(d.gains_pending)}</b><span class="mut">Gains en attente ou réservés</span></div><div class="card stat"><b>${fcfa(d.gains_total)}</b><span class="mut">Gains cumulés</span></div>
    <div class="card stat"><b>${fcfa(d.spent_total)}</b><span class="mut">Dépenses cumulées</span></div><div class="card stat"><b>${fcfa(d.wallet_balance)}</b><span class="mut">Solde pour payer</span></div></div>
   ${can ? `<form id="wf" class="card" style="margin-top:12px"><b>Retirer mes gains</b><p class="mut">Minimum ${fcfa(d.min_withdrawal)}. Votre demande est traitée par l’équipe sur votre numéro Mobile Money.</p>
    <label>Montant (FCFA)<input name="amount" type="number" inputmode="numeric" min="${d.min_withdrawal}" max="${d.withdrawable}" required></label>
    <label>Moyen<select name="method"><option value="orange_money">Orange Money</option><option value="moov_money">Moov Money</option></select></label>
    <label>Numéro<input name="phone" type="tel" required></label><button class="full">Demander le retrait</button></form>`
    : `<div class="card" style="margin-top:12px"><b>Retirer mes gains</b><p class="mut">Il vous faut au moins ${fcfa(d.min_withdrawal)} de gains retirables. Vous avez ${fcfa(d.withdrawable)}.</p></div>`}
+  <div class="card" style="margin-top:12px"><b>Comprendre mes commissions</b><p class="mut">Les commissions sur ventes deviennent retirables à partir de 2 500 FCFA après validation. Les commissions liées aux abonnements fournisseurs, à DropAds, aux produits supplémentaires et aux contacts supplémentaires restent réservées tant que les conditions de déblocage ne sont pas remplies. Elles restent enregistrées et ne sont pas perdues.</p><p class="mut">En cas de départ définitif, les commissions acquises, y compris celles réservées, deviennent retirables après clôture des opérations, vérification de conformité par DropAffy et délai de 10 jours.</p></div>
   ${dueCard(due)}
   ${(wd.data || []).filter(x => x.status === 'pending').map(x => `<div class="card row"><span>Retrait de <b>${fcfa(x.amount)}</b><br><span class="mut">${dt(x.created_at)} · en attente</span></span><button class="alt" data-c="${x.id}">Annuler</button></div>`).join('')}
   <h2>Historique financier</h2><div class="chips">${F.map(([k, l]) => `<button class="${filt === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
@@ -1466,10 +1472,9 @@ async function profile(){
   const [p,apr,aff]=await Promise.all([q(sb.from('profiles').select('*').eq('id',me).single()),sb.rpc('ambassador_progress'),sb.from('affiliations').select('*',{count:'exact',head:true}).eq('affiliate_id',me).eq('status','active')]);
   const ap=apr.data?.[0]||{}, nAff=aff.count||0;
   const bar=(n,t)=>`<div class="pbar" role="progressbar" aria-valuenow="${Math.min(n,t)}" aria-valuemin="0" aria-valuemax="${t}"><i style="width:${Math.min(100,Math.round(n/t*100))}%"></i></div>`;
-  const ambCard=ap.active?`<a class="card" href="#/seller"><b>Mes commissions</b><br><span class="mut">Actif jusqu’au ${dt(ap.paid_until)}</span></a>`
-   :ap.approved?`<div class="card"><b>Candidature ambassadeur acceptée</b><p class="mut">Activez votre statut pour 1 an.</p><button id="payamb">Payer 1 500 FCFA</button></div>`
-   :`<div class="card"><b>Devenir ambassadeur</b><p class="mut">Conditions : inscrire 10 membres (parrainés avec votre numéro) et 3 fournisseurs avec abonnement payant. Puis abonnement de 1 500 FCFA par an.</p>
-   <p class="mut" style="margin:8px 0 4px">${ap.members||0}/10 membres</p>${bar(ap.members||0,10)}<p class="mut" style="margin:10px 0 4px">${ap.suppliers||0}/3 fournisseurs payants</p>${bar(ap.suppliers||0,3)}${ap.eligible?'<p class="mut">Conditions remplies : contactez l’équipe DropAffy pour valider votre candidature.</p>':''}</div>`;
+  const ambCard=ap.active?`<a class="card" href="#/seller"><b>Mon espace ambassadeur</b><br><span class="mut">Statut actif jusqu’au ${dt(ap.paid_until)}. Gérez les fournisseurs qui vous sont attribués.</span></a>`
+   :ap.approved?`<div class="card"><b>Statut ambassadeur approuvé</b><p class="mut">Votre activation sera effectuée par l’administration selon les modalités qui vous seront communiquées. Aucun paiement automatique n’est demandé ici.</p></div>`
+   :`<div class="card"><b>Évoluer vers le statut d’ambassadeur</b><p class="mut">Tout membre peut créer et développer ses activités commerciales sans être ambassadeur. Le statut d’ambassadeur est accordé après validation directe de l’administration ou lorsque les conditions officielles fixées par DropAffy sont remplies.</p><p class="mut">Les critères et modalités en vigueur sont communiqués par l’équipe DropAffy. Les anciens seuils affichés précédemment ne constituent plus des conditions de référence.</p></div>`;
   const row=(href,ic,label,sub)=>`<a class="action" href="${href}"><span class="ico">${icon(ic)}</span>${sub?`<span><b>${label}</b><br><span class="mut">${sub}</span></span>`:label}</a>`;
   const sub=[p.professional_title,p.city].filter(Boolean).join(' · ');
   app.innerHTML=`<div class="prof-head"><span class="avatar" aria-hidden="true">${esc((p.full_name||'?').trim().charAt(0).toUpperCase())}</span><div><h1 style="margin:0">${esc(p.full_name)}</h1><p class="mut" style="margin:2px 0 0">${esc(sub||'Complétez votre profil')}</p></div></div>
@@ -1477,6 +1482,7 @@ async function profile(){
   <h2 class="act-section-h">Mon argent</h2><div class="stack">${row('#/wallet','wallet','Portefeuille')}${row('#/evolution','trend','Mon évolution')}</div>
   <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}${row('#/support','chat','Assistance','Une question ? Écrivez à notre équipe')}</div>
   ${ambCard}
+  <h2 class="act-section-h">Départ de DropAffy</h2><div class="card"><b>Départ définitif et règlement des commissions</b><p class="mut">Avant la clôture, vous devez terminer les opérations déjà engagées qui nécessitent votre intervention. DropAffy vérifie ensuite votre conformité. Après validation, un délai de 10 jours précède le règlement de toutes vos commissions acquises, y compris les commissions réservées, puis la clôture définitive du compte.</p><p class="mut">DropAffy ne reprend pas les engagements que vous avez pris directement envers vos fournisseurs.</p><p class="mut">Pour demander votre départ, contactez l’assistance afin que l’équipe ouvre et suive la procédure de vérification.</p><a class="btn full" href="#/support">Contacter l’assistance</a></div>
   <h2 class="act-section-h">Compte</h2>${(state.isAdmin||state.supportCats.length)?`<div class="stack">${row('#/admin/support','chat','Bureau d’assistance',state.isAdmin?'Tous les tickets techniques et financiers':state.supportCats.map(c=>c==='technical'?'Technique':'Financier').join(' · '))}</div>`:''}
   <details class="card"><summary><b>Modifier mon profil</b></summary><form id="f"><label>Nom complet<input id="pfa" value="${esc(p.full_name)}" required></label>
   <label>Titre professionnel<input id="pfb" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="pfc" value="${esc(p.city||'')}"></label>
@@ -1490,8 +1496,7 @@ async function profile(){
   g('pw').onclick=async()=>{const v=await askForm('Choisissez un mot de passe d’au moins 8 caractères.',[{key:'a',label:'Nouveau mot de passe',type:'password'},{key:'b',label:'Confirmer le mot de passe',type:'password'}],{title:'Changer le mot de passe',ok:'Changer'});
     if(!v)return;if(v.a.length<8){toast('8 caractères minimum.');return}if(v.a!==v.b){toast('Les deux mots de passe sont différents.');return}
     try{const r=await sb.auth.updateUser({password:v.a});toast(r.error?'Échec : '+r.error.message:'Mot de passe modifié.')}catch(_){toast('Connexion instable. Réessayez.')}};
-  const pa=g('payamb');if(pa)pa.onclick=async()=>{if(!await askConfirm('Débiter 1 500 FCFA de votre portefeuille pour 1 an d’abonnement ambassadeur ?',{ok:'Payer 1 500 FCFA'}))return;
-    try{await q(sb.rpc('pay_ambassador_fee'));state.isAmbassador=true;toast('Statut ambassadeur activé.');profile()}catch(_){}};
+
 }
 
 
@@ -1710,9 +1715,9 @@ async function admin(){
       if(!await askConfirm(`Confirmez-vous avoir réellement envoyé ${fcfa(x.amount)} par ${how} au ${x.phone||'numéro indiqué'} (${who}) avec la référence ${paymentRef} ?`,{title:'Confirmer le retrait',ok:'Oui, transfert effectué'}))return;
     }
     try{await q(sb.rpc('admin_process_withdrawal',{p_id:b.dataset.i,p_decision:b.dataset.w,p_note:note,p_payment_reference:paymentRef}));toast(b.dataset.w==='paid'?'Retrait payé et référence enregistrée.':'Demande de retrait refusée.');admin()}catch(_){} });
-  app.querySelectorAll('[data-amb]').forEach(b=>b.onclick=async()=>{const x=MB[b.dataset.amb]||{};const g=(await sb.rpc('ambassador_progress',{p_user:b.dataset.amb})).data?.[0]||{};
-    if(!await askConfirm((x.full_name||'Ce membre')+' — membres parrainés : '+(g.members||0)+'/10 · fournisseurs payants : '+(g.suppliers||0)+'/3. Accepter la candidature ?',{title:'Candidature ambassadeur',ok:'Accepter'}))return;
-    try{await q(sb.rpc('admin_approve_ambassador',{p_user_id:b.dataset.amb}));toast('Candidature acceptée : le membre doit payer 1 500 FCFA pour activer son statut.')}catch(_){}});
+  app.querySelectorAll('[data-amb]').forEach(b=>b.onclick=async()=>{const x=MB[b.dataset.amb]||{};
+    if(!await askConfirm('Activer directement le statut ambassadeur de '+(x.full_name||'ce membre')+' ? Cette validation administrative active son statut sans paiement supplémentaire.',{title:'Validation directe ambassadeur',ok:'Activer le statut'}))return;
+    try{await q(sb.rpc('admin_approve_ambassador',{p_user_id:b.dataset.amb}));toast('Statut ambassadeur activé.');admin()}catch(_){}});
   app.querySelectorAll('[data-su]').forEach(b=>b.onclick=async()=>{const x=MB[b.dataset.su]||{},sus=b.dataset.s==='suspended';
     const why=await askText(`${sus?'Motif de la suspension':'Motif de la réactivation'} de ${x.full_name||'ce membre'} ?`,{ok:sus?'Suspendre':'Réactiver',danger:sus});if(!why)return;
     try{await q(sb.rpc('admin_set_account_status',{p_user_id:b.dataset.su,p_new_status:b.dataset.s,p_reason:why}));admin()}catch(_){}});
