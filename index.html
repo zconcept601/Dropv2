@@ -1410,11 +1410,10 @@ async function notifications() {
     if(type==='test_push')return '#/notifications';
     return '#/activity';
   };
-  app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres.</p><div id="push-control" style="margin-bottom:14px"><div class="card mut">Vérification des notifications Push…</div></div>`+
+  app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres.</p>`+
     (nt.map(n=>{const target=notificationTarget(n);return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
   app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await sb.from('notifications').update({is_read:true}).eq('id',el.dataset.notif).eq('user_id',state.me.id);await refreshNotificationBadge();location.hash=el.getAttribute('href');}));
   await refreshNotificationBadge();
-  await renderPushControl();
 }
 
 // ===== src/pages/opportunities.js =====
@@ -1501,6 +1500,7 @@ async function profile(){
   <p><span class="tag">Membre</span>${nAff?`<span class="tag ct-cert">Affilié · ${nAff} produit(s)</span>`:''}${ap.active?'<span class="tag s">Ambassadeur</span>':''}${state.isAdmin?'<span class="tag">Administrateur</span>':''}</p>
   <h2 class="act-section-h">Mon argent</h2><div class="stack">${row('#/wallet','wallet','Portefeuille')}${row('#/evolution','trend','Mon évolution')}</div>
   <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}${row('#/support','chat','Assistance','Une question ? Écrivez à notre équipe')}</div>
+  <h2 class="act-section-h">Paramètres des notifications</h2><div id="push-control" style="margin-bottom:14px"><div class="card mut">Vérification des notifications Push…</div></div>
   <h2 class="act-section-h">Départ de DropAffy</h2><div class="card"><b>Départ définitif et règlement des commissions</b><p class="mut">Avant la clôture, vous devez terminer les opérations déjà engagées qui nécessitent votre intervention. DropAffy vérifie ensuite votre conformité. Après validation, un délai de 10 jours précède le règlement de toutes vos commissions acquises, y compris les commissions réservées, puis la clôture définitive du compte.</p><p class="mut">DropAffy ne reprend pas les engagements que vous avez pris directement envers vos fournisseurs.</p><p class="mut">Pour demander votre départ, contactez l’assistance afin que l’équipe ouvre et suive la procédure de vérification.</p><a class="btn full" href="#/support">Contacter l’assistance</a></div>
   <h2 class="act-section-h">Compte</h2>${(state.isAdmin||state.supportCats.length)?`<div class="stack">${row('#/admin/support','chat','Bureau d’assistance',state.isAdmin?'Tous les tickets techniques et financiers':state.supportCats.map(c=>c==='technical'?'Technique':'Financier').join(' · '))}</div>`:''}
   <details class="card"><summary><b>Modifier mon profil</b></summary><form id="f"><label>Nom complet<input id="pfa" value="${esc(p.full_name)}" required></label>
@@ -1508,6 +1508,7 @@ async function profile(){
   <label>À propos<textarea id="pfd" rows="3">${esc(p.bio||'')}</textarea></label><p class="mut">Téléphone : ${esc(p.phone||'')} (non visible publiquement)</p>
   <button class="full">Enregistrer</button></form></details>
   <div class="stack">${state.isAdmin?row('#/admin','briefcase','Administration'):''}<button class="alt full" id="pw">Changer le mot de passe</button><button class="alt full" id="out">Se déconnecter</button></div>`;
+  await renderPushControl();
   const g=id=>document.getElementById(id);
   g('f').onsubmit=async e=>{e.preventDefault();const btn=g('f').querySelector('button');btn.disabled=true;btn.textContent='Enregistrement…';
     try{await q(sb.from('profiles').update({full_name:g('pfa').value.trim(),professional_title:g('pfb').value.trim()||null,city:g('pfc').value.trim()||null,bio:g('pfd').value.trim()||null}).eq('id',me));toast('Profil enregistré.');profile()}catch(_){btn.disabled=false;btn.textContent='Enregistrer'}};
