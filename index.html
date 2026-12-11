@@ -254,6 +254,29 @@ nav a{color:#A8C9B7}nav a.on{background:#12553B;color:#FFC52E}
 .community-arrow{flex:none;padding:9px 11px;border-radius:99px;background:#16A765;color:#fff;font-size:.78rem;font-weight:800}
 @media(min-width:700px){.promo-photo{height:270px}.promo-content{padding:22px}.promo-content h2{font-size:1.35rem}.community-card{padding:18px}}
 
+
+/* DropAffy V2 — micro-interactions et hiérarchie visuelle */
+:root{--motion-fast:150ms;--motion-normal:220ms;--ease-drop:cubic-bezier(.2,.75,.25,1)}
+button,.btn,a.card,.tile,.dash-notif,.promo-button,[role="button"]{transition:transform var(--motion-fast) var(--ease-drop),box-shadow var(--motion-normal) var(--ease-drop),background-color var(--motion-normal) ease,border-color var(--motion-normal) ease,opacity var(--motion-fast) ease}
+button:active,.btn:active,.promo-button:active,.dash-notif:active,[role="button"]:active{transform:scale(.975)}
+a.card:active,.tile:active{transform:scale(.988)}
+button:not(:disabled):hover,.btn:hover,.promo-button:hover{box-shadow:0 7px 18px rgba(5,45,32,.13)}
+button:disabled{opacity:.58;cursor:wait}
+:where(button,a,input,select,textarea,[role="button"]):focus-visible{outline:3px solid rgba(22,167,101,.38);outline-offset:3px}
+.card,.tile{transition:transform var(--motion-normal) var(--ease-drop),box-shadow var(--motion-normal) var(--ease-drop),border-color var(--motion-normal) ease}
+.card:hover,.tile:hover{border-color:rgba(22,167,101,.38)}
+#toast{animation:dropToastIn .24s var(--ease-drop)}
+@keyframes dropToastIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+.notif-card{position:relative;overflow:hidden;padding:14px 14px 14px 17px;margin-bottom:10px;border:1px solid var(--line,#e5ece8);border-radius:17px;background:var(--surface,#fff);box-shadow:0 3px 12px rgba(8,45,31,.045)}
+.notif-card:before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--notif-color,#2788d8)}
+.notif-card.is-unread{background:linear-gradient(105deg,rgba(22,167,101,.055),transparent 72%);box-shadow:0 5px 16px rgba(8,45,31,.075)}
+.notif-card.level-urgent{--notif-color:#d93636}.notif-card.level-action{--notif-color:#e58a18}.notif-card.level-info{--notif-color:#2788d8}.notif-card.level-success{--notif-color:#169b62}
+.notif-top{display:flex;align-items:center;gap:8px;margin-bottom:7px}.notif-level{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:99px;font-size:10px;font-weight:800;letter-spacing:.02em;background:color-mix(in srgb,var(--notif-color) 11%,white);color:var(--notif-color)}
+.notif-level-dot{width:7px;height:7px;border-radius:50%;background:currentColor}.notif-card.level-urgent.is-unread .notif-level-dot{animation:notifPulse 1.5s ease-in-out infinite}
+.notif-title{font-weight:800;line-height:1.35}.notif-message{margin:6px 0;color:var(--muted,#687b71);font-size:.88rem;line-height:1.45}.notif-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:.75rem;color:var(--muted,#687b71)}
+@keyframes notifPulse{0%,100%{opacity:1;box-shadow:0 0 0 0 color-mix(in srgb,var(--notif-color) 32%,transparent)}50%{opacity:.65;box-shadow:0 0 0 5px transparent}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
 </style>
 </head>
 <body>
@@ -1410,8 +1433,15 @@ async function notifications() {
     if(type==='test_push')return '#/notifications';
     return '#/activity';
   };
-  app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres.</p>`+
-    (nt.map(n=>{const target=notificationTarget(n);return `<a class="card ${n.is_read?'':'unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><b>${esc(n.title)}</b><br><span class="mut">${esc(n.message||'')}</span><br><span class="mut">${dt(n.created_at)}</span><span class="tag" style="float:right">${n.is_read?'Lue':'Non lue'} · Ouvrir →</span></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
+  const notificationLevel=n=>{
+    const type=String(n.notification_type||'').toLowerCase(),text=(String(n.title||'')+' '+String(n.message||'')).toLowerCase();
+    if(/urgent|immédiat|immediat|expire|expir|échéance|echeance|délai dépassé|delai depasse|bloqué|bloquee|sécurité|securite|paiement échoué|paiement echoue/.test(text))return {key:'urgent',label:'Urgent',icon:'!'};
+    if(/support_(technical|financial)|contact_request|affiliation|product_review|supplier_review|withdrawal|sale|payment/.test(type))return {key:'action',label:'À traiter',icon:'•'};
+    if(type==='commission'&&/valid|confirm|payé|paye|versé|verse|réussi|reussi/.test(text))return {key:'success',label:'Réussite',icon:'✓'};
+    return {key:'info',label:'Information',icon:'i'};
+  };
+  app.innerHTML=`<h1>Notifications</h1><p class="mut">Les notifications n'affichent jamais l'identité des autres membres. Les indicateurs signalent les actions à traiter en priorité.</p>`+
+    (nt.map(n=>{const target=notificationTarget(n),level=notificationLevel(n);return `<a class="notif-card level-${level.key} ${n.is_read?'':'is-unread'}" style="display:block;text-decoration:none;color:inherit" href="${target}" data-notif="${esc(n.id)}"><div class="notif-top"><span class="notif-level"><i class="notif-level-dot"></i>${level.label}</span><span class="mut" style="font-size:11px;margin-left:auto">${n.is_read?'Lue':'Non lue'}</span></div><div class="notif-title">${esc(n.title)}</div>${n.message?`<p class="notif-message">${esc(n.message)}</p>`:''}<div class="notif-foot"><span>${dt(n.created_at)}</span><b>Ouvrir →</b></div></a>`;}).join('')||'<p class="card mut">Rien de nouveau.</p>');
   app.querySelectorAll('[data-notif]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();await sb.from('notifications').update({is_read:true}).eq('id',el.dataset.notif).eq('user_id',state.me.id);await refreshNotificationBadge();location.hash=el.getAttribute('href');}));
   await refreshNotificationBadge();
 }
