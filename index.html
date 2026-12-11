@@ -1904,10 +1904,10 @@ async function ctLoadAff() {
     ctAff = new Set((r.data || []).map(x => x.product_id));
   } catch (_) { ctAff = new Set(); }
 }
-const ctRate = id => ctAff.has(id) ? 0.85 : 0.78;
+const ctRate = id => ctAff.has(id) ? 0.85 : 0.77;
 const ctGain = (p, r = ctRate(p.id)) => {
-  const t = Number(p.commission) || 0, aff = r >= 0.85;
-  return t - Math.round(t * (aff ? 0.09 : 0.14)) - Math.round(t * (aff ? 0.06 : 0.08));
+  const t = Number(p.commission) || 0;
+  return Math.round(t * r);
 };
 function ctBanner() {
   if (!DEMO_MODE) return '';
@@ -1982,7 +1982,7 @@ async function centraleProduct(id) {
     const am = await sb.from('affiliations').select('id,status').eq('affiliate_id', state.me.id).eq('product_id', id).in('status', ['active', 'pending']).maybeSingle();
     st.aff = am.data?.status || 'none';
     st.affId = am.data?.id || null;
-    st.rate = st.aff === 'active' ? 0.85 : 0.78;
+    st.rate = st.aff === 'active' ? 0.85 : 0.77;
     const lead = await sb.from('product_leads').select('id,status').eq('user_id',state.me.id).eq('product_id',id).eq('kind','contact').in('status',['new','validated']).order('created_at',{ascending:false}).limit(1).maybeSingle();
     st.c = lead.data ? 'requested' : 'none';
     const initial = (p.title || '?').trim().charAt(0).toUpperCase();
@@ -2036,7 +2036,7 @@ async function centraleProduct(id) {
       const cc = document.getElementById('ctcancel');
       if (cc) cc.onclick = async () => {
         if (!await askConfirm('Annuler votre demande d’affiliation à ce produit ?', {ok:'Annuler la demande', cancel:'Garder', danger:true})) return;
-        try { await q(sb.rpc('cancel_affiliation', {p_affiliation_id:st.affId})); st.aff = 'none'; st.rate = 0.78; toast('Demande annulée.'); drawAct(); } catch (_) {}
+        try { await q(sb.rpc('cancel_affiliation', {p_affiliation_id:st.affId})); st.aff = 'none'; st.rate = 0.77; toast('Demande annulée.'); drawAct(); } catch (_) {}
       };
       if (ca) ca.onclick = async () => {
         const quota = await sb.from('affiliations').select('id', {count:'exact', head:true}).eq('affiliate_id',state.me.id).eq('status','active');
