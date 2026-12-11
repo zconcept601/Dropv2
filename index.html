@@ -1329,10 +1329,22 @@ async function activitySales(statut) {
       const customer = x.customer_name ?? x.customer ?? x.client_name ?? '';
       return `<div class="card"><div class="row"><b>${esc(x.title || x.product_title || 'Produit')}</b><span class="act-status ${cls}">${esc(labels[x.status] || x.status || '—')}</span></div>
         <p class="mut">Quantité : ${esc(x.quantity ?? 0)} · Montant : ${fcfa(x.amount)}<br>Client : ${esc(customer)}<br>${dt(x.created_at)}</p>
-        <b>Commission : ${fcfa(x.affiliate_share)}</b> <span class="mut">${valid ? '(créditée au portefeuille)' : '(en attente de validation)'}</span>
+        <b>Commission : ${fcfa(x.affiliate_share)}</b> <span class="mut">${valid ? (x.receipt_confirmed_at ? '(réception confirmée · délai de 48 h en cours ou écoulé)' : '(réservée jusqu’à votre confirmation de réception)') : '(en attente de validation)'}</span>
+        ${valid && !x.receipt_confirmed_at ? `<div class="card" style="margin-top:10px;background:var(--soft, #f5f7f5)"><b>Confirmer la réception du produit</b><p class="mut">Avant de confirmer, renseignez-vous auprès du client ou du livreur désigné et assurez-vous que le produit a bien été reçu. Cette confirmation déclenche le délai de sécurité de 48 heures avant le déblocage de votre commission.</p><button data-receipt-confirm="${esc(x.id)}">Je confirme la réception</button></div>` : ''}
+        ${x.receipt_confirmed_at ? `<p class="mut">Réception confirmée le : ${dt(x.receipt_confirmed_at)}<br>Déblocage après 48 h, sous réserve des autres conditions de retrait.</p>` : ''}
         ${x.reject_reason ? `<p class="mut">Motif : ${esc(x.reject_reason)}</p>` : ''}</div>`;
     }).join('') || `<div class="card act-empty"><b>Aucune vente.</b>Vos commandes apparaîtront ici.</div>`}`;
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => activitySales(b.dataset.f));
+  app.querySelectorAll('[data-receipt-confirm]').forEach(b => b.onclick = async () => {
+    const saleId = b.dataset.receiptConfirm;
+    if (!await askConfirm('Avez-vous vérifié auprès du client ou du livreur désigné que le produit a bien été reçu ? Votre confirmation déclenchera le délai de sécurité de 48 heures.', {title:'Confirmer la réception',ok:'Oui, produit reçu'})) return;
+    b.disabled = true;
+    try {
+      await q(sb.rpc('confirm_sale_receipt',{p_sale_id:saleId}));
+      toast('Réception confirmée. Le délai de 48 heures a commencé.');
+      activitySales(statut);
+    } catch (_) { b.disabled = false; }
+  });
 }
 
 // --- E bis. Ventes à traiter par l’ambassadeur responsable ---
