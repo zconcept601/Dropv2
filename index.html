@@ -118,6 +118,22 @@ nav a.x{display:none}
 @media(prefers-color-scheme:dark){.ct-cert{background:#0E2E1C;color:#8FE7B8}}
 .ct-empty{text-align:center;padding:28px 16px;color:var(--mut)}
 .ct-empty b{color:var(--ink);display:block;margin-bottom:6px}
+.ct-admin-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ct-admin-product{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);min-width:0}
+.ct-admin-product .photo{aspect-ratio:1/1;background:var(--surface-2,var(--line));display:grid;place-items:center;color:var(--mut);font-size:.78rem;overflow:hidden}
+.ct-admin-product .photo img{width:100%;height:100%;object-fit:cover}
+.ct-admin-product .meta{padding:9px;display:grid;gap:7px}
+.ct-admin-product .price{font-weight:850;font-size:.96rem}
+.ct-admin-product button{width:100%;padding:8px 10px;font-size:.82rem;margin:0}
+.ct-modal-backdrop{position:fixed;inset:0;z-index:9999;background:#001b14cc;display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.ct-modal{background:var(--surface);color:var(--ink);width:min(100%,620px);max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:22px 22px 16px 16px;padding:16px;box-shadow:0 18px 60px #0008}
+.ct-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:-16px;background:var(--surface);padding:4px 0 12px;z-index:1}
+.ct-modal-photo{width:100%;max-height:220px;aspect-ratio:16/9;object-fit:contain;background:var(--surface-2,var(--line));border-radius:14px}
+.ct-modal-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.ct-modal-actions button{margin:0;padding:10px 8px;font-size:.84rem}
+.ct-history-item{border-left:2px solid var(--line);padding:3px 0 12px 12px;margin-left:5px}
+@media(min-width:600px){.ct-modal-backdrop{align-items:center}.ct-admin-products{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 .ct-loading{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(min-width:700px){.ct-loading{grid-template-columns:repeat(3,1fr)}}
 .ct-skel{aspect-ratio:3/4;border-radius:18px;background:linear-gradient(100deg,var(--line) 20%,color-mix(in srgb,var(--line) 60%,var(--surface)) 40%,var(--line) 60%);background-size:200% 100%;animation:ct-shimmer 1.2s infinite}
@@ -539,16 +555,16 @@ async function adminCentrale() {
   try {
     const [sr, pr, subr] = await Promise.all([
       sb.from('suppliers').select('id,display_name,category,city,approval_status,active,created_at,review_note').order('created_at',{ascending:false}).limit(500),
-      sb.from('products').select('id,supplier_id,title,description,category,price,commission,availability,status,created_at,image_url,review_note,suppliers(display_name)').order('created_at',{ascending:false}).limit(1000),
+      sb.from('products').select('id,supplier_id,title,description,category,price,commission,availability,status,created_at,image_url,review_note,is_featured,offer_expires_at,affiliate_quota,suppliers(display_name)').order('created_at',{ascending:false}).limit(1000),
       sb.from('supplier_subscriptions').select('supplier_id,amount,expires_at,subscription_type').order('expires_at',{ascending:false}).limit(1000)
     ]);
     if (sr.error) throw sr.error; if (pr.error) throw pr.error; if (subr.error) throw subr.error;
     const suppliers=sr.data||[], products=pr.data||[], subscriptions=subr.data||[];
     const latestSub={}; subscriptions.forEach(x=>{if(!latestSub[x.supplier_id] || new Date(x.expires_at||0)>new Date(latestSub[x.supplier_id].expires_at||0))latestSub[x.supplier_id]=x;});
     const productCounts={}; products.forEach(x=>{const k=x.supplier_id;productCounts[k] ||= {total:0,active:0,pending:0,rejected:0};productCounts[k].total++;if(productCounts[k][x.status]!==undefined)productCounts[k][x.status]++;});
-    const counts={suppliers:suppliers.length, supplierPending:suppliers.filter(x=>x.approval_status==='pending').length, supplierActive:suppliers.filter(x=>x.approval_status==='approved'&&x.active).length, products:products.length, productPending:products.filter(x=>x.status==='pending').length, productActive:products.filter(x=>x.status==='active').length};
+    const counts={suppliers:suppliers.length, supplierPending:suppliers.filter(x=>x.approval_status==='pending').length, supplierActive:suppliers.filter(x=>x.approval_status==='approved'&&x.active).length, products:products.length, productPending:products.filter(x=>x.status==='pending').length, productActive:products.filter(x=>x.status==='active').length, productInactive:products.filter(x=>x.status==='inactive').length};
     const money=v=>fcfa(v==null?0:v);
-    const status=(v)=>({pending:'En attente',approved:'Approuvé',rejected:'Refusé',active:'Publié',draft:'Brouillon',archived:'Archivé'}[v]||v||'—');
+    const status=(v)=>({pending:'En attente',approved:'Approuvé',rejected:'Retiré / refusé',active:'Publié',inactive:'Suspendu',draft:'Brouillon',archived:'Archivé'}[v]||v||'—');
     const renderSuppliers=()=>{
       const rows=suppliers.filter(x=>adminCentraleFilter==='all'||x.approval_status===adminCentraleFilter);
       return `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="${adminCentraleFilter==='all'?'':'alt'}" data-sfilter="all">Tous (${suppliers.length})</button><button class="${adminCentraleFilter==='pending'?'':'alt'}" data-sfilter="pending">En attente (${counts.supplierPending})</button><button class="${adminCentraleFilter==='approved'?'':'alt'}" data-sfilter="approved">Approuvés</button><button class="${adminCentraleFilter==='rejected'?'':'alt'}" data-sfilter="rejected">Refusés</button></div>`+
@@ -556,8 +572,21 @@ async function adminCentrale() {
     };
     const renderProducts=()=>{
       const rows=products.filter(x=>adminCentraleFilter==='all'||x.status===adminCentraleFilter);
-      return `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="${adminCentraleFilter==='all'?'':'alt'}" data-pfilter="all">Tous (${products.length})</button><button class="${adminCentraleFilter==='pending'?'':'alt'}" data-pfilter="pending">En attente (${counts.productPending})</button><button class="${adminCentraleFilter==='active'?'':'alt'}" data-pfilter="active">Publiés (${counts.productActive})</button><button class="${adminCentraleFilter==='rejected'?'':'alt'}" data-pfilter="rejected">Refusés</button></div>`+
-      (rows.map(x=>`<article class="card"><div class="row"><b>${esc(x.title)}</b><span class="act-status ${x.status==='active'?'fulfilled':x.status==='rejected'?'rejected':'pending'}">${esc(status(x.status))}</span></div><p class="mut">${esc(x.suppliers?.display_name||'Fournisseur non renseigné')} · ${esc(x.category||'Sans catégorie')} · ${dt(x.created_at)}</p>${x.image_url?`<img src="${esc(x.image_url)}" alt="Photo de ${esc(x.title)}" loading="lazy" style="width:100%;max-height:210px;object-fit:cover;border-radius:14px">`:'<div class="ct-empty" style="padding:14px;border:1px dashed var(--line);border-radius:12px">Aucune photo fournie</div>'}<p>${esc(x.description||'Aucune description')}</p><p><b>Prix :</b> ${money(x.price)}<br><b>Commission :</b> ${money(x.commission)}<br><b>Disponibilité :</b> ${esc(x.availability||'À confirmer')}</p>${x.review_note?`<p class="mut">Retour : ${esc(x.review_note)}</p>`:''}${/produit de test|fictif|indicatif/i.test(x.description||'')?'<p class="mut"><b>Attention :</b> données de test ou prix indicatif. Vérification nécessaire avant toute publication commerciale.</p>':''}${x.status==='pending'?`<div class="row"><button data-product-review="active" data-i="${x.id}">Valider et publier</button><button class="bad" data-product-review="rejected" data-i="${x.id}">Refuser</button></div>`:''}</article>`).join('')||'<div class="card act-empty"><b>Aucun produit dans cette catégorie.</b></div>');
+      return `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="${adminCentraleFilter==='all'?'':'alt'}" data-pfilter="all">Tous (${products.length})</button><button class="${adminCentraleFilter==='pending'?'':'alt'}" data-pfilter="pending">En attente (${counts.productPending})</button><button class="${adminCentraleFilter==='active'?'':'alt'}" data-pfilter="active">Publiés (${counts.productActive})</button><button class="${adminCentraleFilter==='inactive'?'':'alt'}" data-pfilter="inactive">Suspendus (${counts.productInactive})</button><button class="${adminCentraleFilter==='rejected'?'':'alt'}" data-pfilter="rejected">Retirés / refusés</button></div>`+
+      `<div class="ct-admin-products">${rows.map(x=>`<article class="ct-admin-product"><div class="photo">${x.image_url?`<img src="${esc(x.image_url)}" alt="${esc(x.title)}" loading="lazy">`:'Photo indisponible'}</div><div class="meta"><div class="price">${money(x.price)}</div><button class="alt" data-product-consult="${x.id}">Consulter</button></div></article>`).join('')||'<div class="card act-empty"><b>Aucun produit dans cette catégorie.</b></div>'}</div>`;
+    };
+    const closeProductModal=()=>document.getElementById('ct-product-modal')?.remove();
+    const openProductModal=async(id)=>{
+      const x=products.find(p=>p.id===id); if(!x)return;
+      closeProductModal();
+      app.insertAdjacentHTML('beforeend',`<div class="ct-modal-backdrop" id="ct-product-modal"><section class="ct-modal" role="dialog" aria-modal="true" aria-label="Détails du produit"><div class="ct-modal-head"><b>Détails du produit</b><button class="alt" id="ct-modal-close" aria-label="Fermer">✕</button></div>${x.image_url?`<img class="ct-modal-photo" src="${esc(x.image_url)}" alt="${esc(x.title)}">`:'<div class="ct-empty">Aucune photo fournie</div>'}<h2>${esc(x.title)}</h2><p class="mut">${esc(x.category||'Catégorie non précisée')} · <span class="act-status ${x.status==='active'?'fulfilled':x.status==='rejected'?'rejected':'pending'}">${esc(status(x.status))}</span>${x.is_featured?' · <b>Mis en avant</b>':''}</p><p>${esc(x.description||'Aucune description')}</p><div class="card"><b>Prix : ${money(x.price)}</b><p class="mut">Commission affilié : ${money(x.commission)}<br>Disponibilité : ${esc(x.availability||'À confirmer')}<br>Créé le : ${dt(x.created_at)}<br>Fin de l’offre : ${dt(x.offer_expires_at)}<br>Quota affiliés : ${esc(x.affiliate_quota??'—')}</p>${x.review_note?`<p class="mut">Dernier motif / retour : ${esc(x.review_note)}</p>`:''}</div><h3>Actions administratives</h3><div class="ct-modal-actions">${x.status==='pending'?'<button data-modal-review="active">Valider et publier</button>':''}<button class="alt" data-modal-action="${x.is_featured?'unfeature':'feature'}">${x.is_featured?'Retirer de la mise en avant':'Mettre en avant'}</button>${x.status==='active'?'<button class="alt" data-modal-action="suspend">Suspendre la publication</button>':''}${x.status==='inactive'?'<button data-modal-action="reactivate">Réactiver la publication</button>':''}<button class="bad" data-modal-action="${x.status==='pending'?'reject':'remove'}">${x.status==='pending'?'Refuser le produit':'Retirer le produit'}</button></div><h3>Historique</h3><div id="ct-product-history" class="mut">Chargement de l’historique…</div></section></div>`);
+      const modal=document.getElementById('ct-product-modal');
+      document.getElementById('ct-modal-close').onclick=closeProductModal;
+      modal.addEventListener('click',e=>{if(e.target===modal)closeProductModal();});
+      const hist=document.getElementById('ct-product-history');
+      try{const [vr,lr]=await Promise.all([sb.from('product_versions').select('version_number,snapshot,created_at,changed_by').eq('product_id',id).order('version_number',{ascending:false}).limit(30),sb.from('admin_logs').select('action,details,created_at').eq('target_type','products').eq('target_id',id).order('created_at',{ascending:false}).limit(30)]);if(vr.error)throw vr.error;if(lr.error)throw lr.error;const entries=[...(vr.data||[]).map(v=>({date:v.created_at,title:`Version ${v.version_number}`,detail:'Modification enregistrée par le responsable de la fiche'})),...(lr.data||[]).map(v=>({date:v.created_at,title:String(v.action||'Action administrative').replace(/_/g,' '),detail:v.details?.reason||''}))].sort((a,b)=>new Date(b.date)-new Date(a.date));hist.innerHTML=entries.length?entries.map(v=>`<div class="ct-history-item"><b>${esc(v.title)}</b><br><span class="mut">${dt(v.date)}${v.detail?' · '+esc(v.detail):''}</span></div>`).join(''):'Aucun historique enregistré pour ce produit.';}catch(err){hist.textContent='Historique indisponible : '+(err?.message||'erreur de lecture');}
+      modal.querySelectorAll('[data-modal-action]').forEach(btn=>btn.onclick=async()=>{const action=btn.dataset.modalAction;let reason=null;if(['suspend','reject','remove'].includes(action)){reason=await askText(action==='suspend'?'Pourquoi suspendre temporairement ce produit ?':'Indique le motif de cette décision.',{title:action==='suspend'?'Suspendre la publication':'Motif obligatoire',ok:'Confirmer',danger:true});if(!reason)return;}else if(!await askConfirm(action==='feature'?'Mettre ce produit en avant dans La Centrale ?':action==='unfeature'?'Retirer ce produit de la mise en avant ?':'Réactiver la publication de ce produit ?',{ok:'Confirmer'}))return;btn.disabled=true;try{await q(sb.rpc('admin_manage_centrale_product',{p_id:id,p_action:action,p_reason:reason}));toast('Action administrative enregistrée.');closeProductModal();adminCentrale();}catch(err){btn.disabled=false;toast(err?.message||'Action impossible.');}});
+      const publish=modal.querySelector('[data-modal-review]');if(publish)publish.onclick=async()=>{const warning=/produit de test|fictif|indicatif/i.test(x.description||'')||!x.image_url;if(!await askConfirm(`Publier « ${x.title} » ?${warning?' Attention : données de test et/ou photo absente. Vérifiez les informations avant publication.':''}`,{ok:'Valider et publier'}))return;try{await q(sb.rpc('admin_review_product',{p_id:id,p_decision:'active',p_reason:null}));toast('Produit publié.');closeProductModal();adminCentrale();}catch(err){toast(err?.message||'Validation impossible.');}};
     };
     const draw=()=>{
       const body=adminCentraleTab==='suppliers'?renderSuppliers():renderProducts();
@@ -569,6 +598,7 @@ async function adminCentrale() {
       app.querySelectorAll('[data-cttab],[data-goto]').forEach(b=>b.onclick=()=>{adminCentraleTab=b.dataset.cttab||b.dataset.goto;adminCentraleFilter='all';draw();});
       app.querySelectorAll('[data-sfilter]').forEach(b=>b.onclick=()=>{adminCentraleFilter=b.dataset.sfilter;draw();});
       app.querySelectorAll('[data-pfilter]').forEach(b=>b.onclick=()=>{adminCentraleFilter=b.dataset.pfilter;draw();});
+      app.querySelectorAll('[data-product-consult]').forEach(b=>b.onclick=()=>openProductModal(b.dataset.productConsult));
       document.getElementById('ct-admin-refresh').onclick=()=>adminCentrale();
       app.querySelectorAll('[data-supplier-review]').forEach(b=>b.onclick=async()=>{const decision=b.dataset.supplierReview;let reason=null;if(decision==='rejected'){reason=await askText('Motif du refus de cette fiche fournisseur ?',{title:'Refuser la fiche fournisseur',ok:'Confirmer le refus',danger:true});if(!reason)return;}else if(!await askConfirm('Approuver cette fiche fournisseur ?',{title:'Validation fournisseur',ok:'Approuver'}))return;b.disabled=true;try{await q(sb.rpc('admin_review_supplier',{p_id:b.dataset.i,p_decision:decision,p_reason:reason}));toast(decision==='approved'?'Fiche fournisseur approuvée.':'Fiche fournisseur refusée.');adminCentrale();}catch(err){b.disabled=false;toast(err?.message||'Impossible de traiter cette fiche.');}});
       app.querySelectorAll('[data-product-review]').forEach(b=>b.onclick=async()=>{const decision=b.dataset.productReview,item=products.find(x=>x.id===b.dataset.i);let reason=null;if(decision==='rejected'){reason=await askText(`Motif du refus de « ${item?.title||'ce produit'} » ?`,{title:'Refuser le produit',ok:'Confirmer le refus',danger:true});if(!reason)return;}else{const warning=/produit de test|fictif|indicatif/i.test(item?.description||'')||!item?.image_url;if(!await askConfirm(`Valider « ${item?.title||'ce produit'} » et le publier ?${warning?' ATTENTION : données de test et/ou photo absente. Vérifiez les informations réelles avant publication.':''}`,{title:'Validation du produit',ok:'Valider et publier'}))return;}b.disabled=true;try{await q(sb.rpc('admin_review_product',{p_id:b.dataset.i,p_decision:decision,p_reason:reason}));toast(decision==='active'?'Produit publié dans La Centrale.':'Produit refusé.');adminCentrale();}catch(err){b.disabled=false;toast(err?.message||'Impossible de traiter ce produit.');}});
@@ -1686,13 +1716,13 @@ const DEMO_WA = '22600000000';
 
 // ===== src/services/centrale.js =====
 const centraleService = (() => {
-  const SEL = 'id,title,description,category,price,commission,availability,image_url,suppliers(id,display_name,certified,city)';
-  const SEL_SUP = 'id,title,description,category,price,commission,availability,image_url,suppliers!inner(id,display_name,certified,city)';
+  const SEL = 'id,title,description,category,price,commission,availability,image_url,is_featured,suppliers(id,display_name,certified,city)';
+  const SEL_SUP = 'id,title,description,category,price,commission,availability,image_url,is_featured,suppliers!inner(id,display_name,certified,city)';
   const shape = r => ({id:r.id, title:r.title, description:r.description || '', category:r.category || '', price:Number(r.price), commission:Number(r.commission),
-    availability:r.availability, sup:r.suppliers?.display_name || 'Fournisseur', city:r.suppliers?.city || '', certified:!!r.suppliers?.certified, supId:r.suppliers?.id || '',
+    availability:r.availability, featured:!!r.is_featured, sup:r.suppliers?.display_name || 'Fournisseur', city:r.suppliers?.city || '', certified:!!r.suppliers?.certified, supId:r.suppliers?.id || '',
     image:r.image_url || '', conditions:'', rating:0, reviews:0});
   async function listProducts({q:term = '', category = ''} = {}) {
-    let x = sb.from('products').select(SEL).eq('status', 'active').order('created_at', {ascending:false}).limit(60);
+    let x = sb.from('products').select(SEL).eq('status', 'active').order('is_featured', {ascending:false}).order('created_at', {ascending:false}).limit(60);
     if (category) x = x.eq('category', category);
     const t = term.replace(/[%,()*]/g, ' ').trim();
     if (t) x = x.or(`title.ilike.%${t}%,description.ilike.%${t}%`);
