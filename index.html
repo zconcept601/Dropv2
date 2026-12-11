@@ -1112,68 +1112,86 @@ async function activityRelations(onglet, statut) {
   const params=new URLSearchParams(location.hash.split('?')[1]||''),focus=params.get('demande');if(focus){const el=document.getElementById('request-'+focus);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.style.outline='2px solid var(--brand)';}}
 }
 
-// --- D. Mon espace commercial — contact / promotion / affiliation séparés ---
+// --- D. Mon espace commercial : cartes + pages détaillées et fenêtres modales ---
 async function activityCommerce(onglet) {
   const me = state.me.id;
-  if (onglet === 'ventes') return activitySales('');
-  onglet = ['partages', 'contacts', 'demandes'].includes(onglet) ? onglet : 'produits';
+  const section = ['produits','contacts','ventes','partages','affilies'].includes(onglet) ? onglet : '';
+  const back = `<a class="act-crumb" href="#/activity/commerce">← Mon espace commercial</a>`;
+  const openModal = html => {
+    document.getElementById('commerce-modal')?.remove();
+    app.insertAdjacentHTML('beforeend', `<div class="ct-modal-backdrop" id="commerce-modal"><section class="ct-modal" role="dialog" aria-modal="true">${html}</section></div>`);
+    const modal=document.getElementById('commerce-modal');
+    modal.addEventListener('click',e=>{if(e.target===modal)modal.remove()});
+    modal.querySelector('[data-modal-close]')?.addEventListener('click',()=>modal.remove());
+  };
+  const card = (href,ic,title,desc,count) => `<a class="card act-tile" href="${href}"><span class="ico">${icon(ic)}</span><b>${esc(title)}</b><span class="mut">${esc(desc)}</span><span class="tag">${esc(String(count))}</span></a>`;
 
-  let body = '';
-  if (onglet === 'produits') {
-    body = `<div class="card"><span class="tag s">En préparation</span>
-      <b>Mes fiches et produits</b>
-      <p class="mut" style="margin:8px 0 0">La gestion de vos fiches fournisseurs et la publication de produits sur La Centrale ouvriront prochainement.</p>
-      <a class="btn full" href="#/seller">Voir l’écran (en préparation)</a></div>`;
-  } else if (onglet === 'contacts') {
-    const rows = (await q(sb.from('product_leads').select('id,status,product_id,kind,created_at,products(title)').eq('user_id', me).neq('kind', 'promote').order('created_at', {ascending:false}).limit(50))) || [];
-    const LSTAT = {new:'En attente', validated:'Acceptée', refused:'Refusée'};
-    body = `<p class="mut">Demandes de contact reçues sur vos produits.</p>` +
-      (rows.map(x => `<a class="card row" href="#/product/${esc(x.product_id)}"><span>${esc(x.products?.title || 'Produit')}<br><span class="mut">${dt(x.created_at)} · ${esc(x.kind || 'contact')}</span></span><span class="act-status ${x.status === 'validated' ? 'fulfilled' : x.status === 'refused' ? 'rejected' : 'pending'}">${esc(LSTAT[x.status] || x.status)}</span></a>`).join('')
-       || `<div class="card act-empty"><b>Aucune demande de contact.</b>Les demandes adressées à vos produits apparaîtront ici.</div>`);
-  } else if (onglet === 'demandes') {
-    const rows = (await q(sb.rpc('list_affiliation_requests'))) || [];
-    const L = {pending:'En attente', active:'Active', refused:'Refusée', ended:'Terminée', withdrawn:'Retirée'};
-    body = `<p class="mut">Membres qui demandent à promouvoir vos produits.</p>` + (rows.map(x => `<div class="card"><div class="row"><b>${esc(x.affiliate_name)}</b><span class="act-status ${x.status === 'active' ? 'fulfilled' : x.status === 'refused' ? 'rejected' : 'pending'}">${esc(L[x.status] || x.status)}</span></div>
-      <span class="mut">${esc(x.product_title)} · ${dt(x.created_at)} · ${x.active_count}/${x.quota} affiliés${x.active_count >= x.quota ? ' (quota atteint)' : ''}</span>
-      ${x.status === 'pending' ? `<div><button data-d="1" data-i="${x.id}">Accepter</button><button class="alt" data-d="0" data-i="${x.id}">Refuser</button></div>` : ''}</div>`).join('')
-      || `<div class="card act-empty"><b>Aucune demande.</b>Les demandes d’affiliation à vos produits apparaîtront ici.</div>`);
-  } else {
-    const rows = (await q(sb.from('affiliations').select('id,status,product_id,products(title),created_at').eq('affiliate_id', me).in('status', ['active','pending']).order('created_at', {ascending:false}).limit(100))) || [];
-    const activeRows = rows.filter(x => x.status === 'active');
-    const pendingRows = rows.filter(x => x.status === 'pending');
-    const remaining = Math.max(0, 20 - activeRows.length);
-    body = `<div class="card">
-      <div class="row"><b>Vos affiliations actives</b><b>${activeRows.length}/20</b></div>
-      <div class="pbar" style="margin:10px 0 8px"><i style="width:${Math.min(100,activeRows.length/20*100)}%"></i></div>
-      <p class="mut" style="margin:0">Trouvez des produits et affiliez-vous pour obtenir de meilleures commissions lors de vos opérations.</p>
-      <p class="mut" style="margin:6px 0 12px">${remaining} place(s) disponible(s) · ${pendingRows.length} demande(s) en attente (non décomptées).</p>
-      <a class="btn full" href="#/centrale">Trouver des offres d’affiliation</a>
-      ${activeRows.length >= 20 ? '<p class="mut" style="margin:8px 0 0">Votre quota de 20 affiliations actives est atteint. Une place se libérera lorsqu’une affiliation prendra fin.</p>' : ''}
-    </div>` +
-      (rows.map(x => x.status === 'pending'
-  ? `<div class="card"><div class="row"><a href="#/product/${esc(x.product_id)}">${esc(x.products?.title || 'Produit')}</a><span class="act-status pending">En attente</span></div><button class="alt" data-cancel="${esc(x.id)}">Annuler ma demande</button></div>`
-  : `<a class="card row" href="#/product/${esc(x.product_id)}"><span>${esc(x.products?.title || 'Produit')}</span><span class="act-status fulfilled">Active</span></a>`).join('')
-       || `<div class="card act-empty"><b>Aucun produit affilié pour le moment.</b>Découvrez les offres disponibles dans la Centrale.</div>`);
+  if (!section) {
+    let managedProducts=[], partnerCount=0, contactCount=0, salesCount=0, affiliateCount=0;
+    try {
+      if (state.isAmbassador || state.isAdmin) {
+        const links=await q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me));
+        const ids=(links||[]).map(x=>x.supplier_id).filter(Boolean);
+        if(ids.length) managedProducts=await q(sb.from('products').select('id,status').in('supplier_id',ids));
+      }
+    } catch(_) {}
+    try { partnerCount=(await q(sb.from('affiliations').select('id',{count:'exact',head:true}).eq('affiliate_id',me).in('status',['active','pending'])))?.count||0; } catch(_) {}
+    try { contactCount=(await q(sb.from('product_leads').select('id',{count:'exact',head:true}).eq('user_id',me).neq('kind','promote'))) ?.count||0; } catch(_) {}
+    try { salesCount=((await q(sb.rpc('list_sales',{p_view:'mine'})))||[]).length; } catch(_) {}
+    try { const req=(await q(sb.rpc('list_affiliation_requests')))||[]; affiliateCount=req.length; } catch(_) {}
+    app.innerHTML=`<a class="act-crumb" href="#/activity">← Activité</a><h1>Mon espace commercial</h1>
+      <p class="mut">Retrouvez vos produits, vos ventes, vos affiliations et les personnes qui développent vos offres.</p>
+      <div class="grid">
+        ${card('#/activity/commerce?onglet=produits','store','Gérer mes produits','Produits rattachés aux fournisseurs que vous gérez, statistiques et suivi.',managedProducts.length)}
+        ${card('#/activity/commerce?onglet=contacts','contacts','Demandes de contact','Demandes reçues sur les produits de La Centrale uniquement.',contactCount)}
+        ${card('#/activity/commerce?onglet=ventes','trend','Mes ventes','Commandes, paiements, validations et commissions.',salesCount)}
+        ${card('#/activity/commerce?onglet=partages','link','Mes produits partenaires','Produits auxquels vous êtes déjà affilié ou dont l’affiliation est en attente.',partnerCount)}
+        ${card('#/activity/commerce?onglet=affilies','community','Gestion des affiliés','Consulter les affiliés et suivre leur activité sur vos produits.',affiliateCount)}
+      </div>`;
+    return;
   }
 
-  const tabs = [
-    ['produits', 'Produits et fiches'],
-    ['contacts', 'Demandes de contact'],
-    ['ventes', 'Mes ventes'],
-    ['demandes', 'Demandes reçues'],
-    ['partages', 'Produits partagés']
-  ];
-  app.innerHTML = `<a class="act-crumb" href="#/activity">← Activité</a><h1>Mon espace commercial</h1>
-    <div class="act-subtabs">${tabs.map(([k, l]) => `<button class="${onglet === k ? '' : 'alt'}" data-o="${k}">${l}</button>`).join('')}</div>
-    ${body}`;
-  app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => b.dataset.o === 'ventes' ? activitySales('') : activityCommerce(b.dataset.o));
-  app.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => { const ok = b.dataset.d === '1';
-    if (!ok && !await askConfirm('Refuser cette demande ?', {ok:'Refuser', danger:true})) return;
-    try { await q(sb.rpc('decide_affiliation', {p_affiliation_id:b.dataset.i, p_accept:ok, p_reason:null})); toast(ok ? 'Affiliation acceptée.' : 'Demande refusée.'); activityCommerce('demandes'); } catch (_) {} });
-  app.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
-    if (!await askConfirm('Annuler votre demande d’affiliation ?', {ok:'Annuler la demande', cancel:'Garder', danger:true})) return;
-    try { await q(sb.rpc('cancel_affiliation', {p_affiliation_id:b.dataset.cancel})); toast('Demande annulée.'); activityCommerce('partages'); } catch (_) {}
-  });
+  if(section==='ventes') return activitySales('');
+
+  if(section==='produits') {
+    if(!state.isAmbassador && !state.isAdmin) {
+      app.innerHTML=`${back}<h1>Gérer mes produits</h1><div class="card act-empty">La gestion des produits est réservée à l’ambassadeur responsable de la fiche fournisseur.</div>`; return;
+    }
+    const links=await q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me));
+    const ids=(links||[]).map(x=>x.supplier_id).filter(Boolean);
+    const products=ids.length?await q(sb.from('products').select('id,title,description,category,price,commission,status,availability,image_url,created_at,offer_expires_at,review_note,supplier_id').in('supplier_id',ids).order('created_at',{ascending:false})):[];
+    const affs=products.length?await q(sb.from('affiliations').select('product_id,status').in('product_id',products.map(x=>x.id))):[];
+    const stats={};(affs||[]).forEach(a=>{stats[a.product_id] ||= {active:0,pending:0,total:0};stats[a.product_id].total++;if(a.status==='active')stats[a.product_id].active++;if(a.status==='pending')stats[a.product_id].pending++;});
+    app.innerHTML=`${back}<h1>Gérer mes produits</h1><p class="mut">Produits des fiches fournisseurs qui vous sont rattachées. Les modifications du contenu restent réservées au responsable de la fiche.</p>
+      ${products.length?`<div class="stack">${products.map(x=>{const st=stats[x.id]||{active:0,pending:0,total:0};return `<button class="card" style="text-align:left" data-product-detail="${x.id}"><div class="row"><b>${esc(x.title)}</b><span class="act-status ${x.status==='active'?'fulfilled':x.status==='rejected'?'rejected':'pending'}">${esc(({active:'Publié',pending:'En attente',inactive:'Suspendu',rejected:'Refusé',draft:'Brouillon'})[x.status]||x.status)}</span></div><div class="row" style="align-items:center;margin-top:8px">${x.image_url?`<img src="${esc(x.image_url)}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:12px">`:'<span class="ct-empty" style="width:72px;height:72px;display:grid;place-items:center">Photo</span>'}<span><b>${fcfa(x.price)}</b><br><span class="mut">${st.active} affilié(s) actif(s) · ${st.pending} en attente<br>${st.total} affiliation(s) au total</span></span><span class="tag">Consulter</span></div></button>`}).join('')}</div>`:'<div class="card act-empty"><b>Aucun produit rattaché</b><p class="mut">Les produits des fournisseurs que vous gérez apparaîtront ici.</p><a class="btn" href="#/seller">Gérer mes fiches fournisseurs</a></div>'}`;
+    app.querySelectorAll('[data-product-detail]').forEach(b=>b.onclick=()=>{const x=products.find(p=>p.id===b.dataset.productDetail);if(!x)return;const st=stats[x.id]||{active:0,pending:0,total:0};openModal(`<div class="ct-modal-head"><b>Détails et statistiques</b><button class="alt" data-modal-close>Fermer ✕</button></div>${x.image_url?`<img class="ct-modal-photo" src="${esc(x.image_url)}" alt="${esc(x.title)}">`:''}<h2>${esc(x.title)}</h2><p class="mut">${esc(x.category||'Catégorie non précisée')} · ${esc(x.availability||'Disponibilité à confirmer')}</p><div class="card"><b>Prix : ${fcfa(x.price)}</b><p class="mut">Commission : ${x.commission==null?'—':fcfa(x.commission)}<br>Statut : ${esc(x.status)}<br>Créé le : ${dt(x.created_at)}<br>Fin de l’offre : ${dt(x.offer_expires_at)}</p><p>${esc(x.description||'Aucune description')}</p></div><div class="grid"><div class="card"><b>${st.active}</b><span class="mut">Affiliés actifs</span></div><div class="card"><b>${st.pending}</b><span class="mut">Demandes en attente</span></div><div class="card"><b>${st.total}</b><span class="mut">Affiliations totales</span></div></div><p class="mut">Pour modifier le prix, la description, la commission ou les photos, utilisez la gestion de la fiche fournisseur si vous en êtes le responsable.</p>`)});
+    return;
+  }
+
+  if(section==='contacts') {
+    const rows=(await q(sb.from('product_leads').select('id,status,product_id,kind,created_at,products(id,title,price,image_url,status)').eq('user_id',me).neq('kind','promote').order('created_at',{ascending:false}).limit(100)))||[];
+    const visible=rows.filter(x=>x.products);
+    app.innerHTML=`${back}<h1>Demandes de contact</h1><p class="mut">Demandes concernant exclusivement les produits référencés dans La Centrale.</p>${visible.length?`<div class="stack">${visible.map(x=>`<button class="card" style="text-align:left" data-contact-detail="${x.id}"><div class="row"><b>${esc(x.products.title)}</b><span class="act-status ${x.status==='validated'?'fulfilled':x.status==='refused'?'rejected':'pending'}">${esc(({new:'En attente',validated:'Acceptée',refused:'Refusée'})[x.status]||x.status)}</span></div><span class="mut">${dt(x.created_at)} · ${esc(x.kind||'contact')}</span><span class="tag">Consulter</span></button>`).join('')}</div>`:'<div class="card act-empty">Aucune demande de contact liée à vos produits de La Centrale.</div>'}`;
+    app.querySelectorAll('[data-contact-detail]').forEach(b=>b.onclick=()=>{const x=visible.find(r=>r.id===b.dataset.contactDetail);if(!x)return;openModal(`<div class="ct-modal-head"><b>Détail de la demande</b><button class="alt" data-modal-close>Fermer ✕</button></div><h2>${esc(x.products.title)}</h2><p class="mut">${dt(x.created_at)} · ${esc(x.kind||'Contact')} · ${esc(x.status)}</p><p>Cette demande concerne un produit de La Centrale. La mise en relation doit suivre le circuit officiel DropAffy.</p>`)});
+    return;
+  }
+
+  if(section==='partages') {
+    const rows=(await q(sb.from('affiliations').select('id,status,product_id,created_at,products(id,title,price,commission,image_url,status)').eq('affiliate_id',me).in('status',['active','pending','change_pending']).order('created_at',{ascending:false}).limit(200)))||[];
+    app.innerHTML=`${back}<h1>Mes produits partenaires</h1><p class="mut">Produits auxquels vous êtes déjà affilié ou pour lesquels votre demande est en cours.</p>${rows.length?`<div class="stack">${rows.map(x=>`<button class="card" style="text-align:left" data-partner-detail="${x.id}"><div class="row"><b>${esc(x.products?.title||'Produit')}</b><span class="act-status ${x.status==='active'?'fulfilled':'pending'}">${esc(({active:'Actif',pending:'En attente',change_pending:'Conditions à confirmer'})[x.status]||x.status)}</span></div><div class="row">${x.products?.image_url?`<img src="${esc(x.products.image_url)}" alt="" style="width:66px;height:66px;object-fit:cover;border-radius:10px">`:''}<span><b>${fcfa(x.products?.price)}</b><br><span class="mut">Commission : ${fcfa(x.products?.commission)}</span></span><span class="tag">Consulter</span></div></button>`).join('')}</div>`:'<div class="card act-empty"><b>Aucun produit partenaire</b><p class="mut">Découvrez les produits disponibles dans La Centrale.</p><a class="btn" href="#/centrale">Explorer La Centrale</a></div>'}`;
+    app.querySelectorAll('[data-partner-detail]').forEach(b=>b.onclick=()=>{const x=rows.find(r=>r.id===b.dataset.partnerDetail);if(!x)return;openModal(`<div class="ct-modal-head"><b>Fiche partenaire</b><button class="alt" data-modal-close>Fermer ✕</button></div>${x.products?.image_url?`<img class="ct-modal-photo" src="${esc(x.products.image_url)}" alt="">`:''}<h2>${esc(x.products?.title||'Produit')}</h2><p class="mut">Statut de votre affiliation : ${esc(x.status)}</p><div class="card"><b>Prix : ${fcfa(x.products?.price)}</b><p class="mut">Votre commission : ${fcfa(x.products?.commission)}<br>Affilié depuis : ${dt(x.created_at)}</p></div>${x.status==='pending'?`<button class="bad" data-cancel-partner="${x.id}">Annuler ma demande</button>`:`<a class="btn full" href="#/product/${esc(x.product_id)}">Ouvrir la fiche produit</a>`}`);const c=document.querySelector('[data-cancel-partner]');if(c)c.onclick=async()=>{if(!await askConfirm('Annuler cette demande d’affiliation ?',{ok:'Annuler',danger:true}))return;try{await q(sb.rpc('cancel_affiliation',{p_affiliation_id:x.id}));toast('Demande annulée.');activityCommerce('partages')}catch(_){}}});
+    return;
+  }
+
+  if(section==='affilies') {
+    if(!state.isAmbassador && !state.isAdmin){app.innerHTML=`${back}<h1>Gestion des affiliés</h1><div class="card act-empty">Le suivi des affiliés est réservé aux responsables des produits.</div>`;return;}
+    const links=await q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me));const ids=(links||[]).map(x=>x.supplier_id).filter(Boolean);
+    const products=ids.length?await q(sb.from('products').select('id,title,status').in('supplier_id',ids)):[];
+    const all=[];for(const p of products||[]){try{const rs=await q(sb.rpc('list_product_affiliates',{p_product_id:p.id}));(rs||[]).forEach(a=>all.push({...a,product_title:p.title,product_status:p.status}));}catch(_){}}
+    app.innerHTML=`${back}<h1>Gestion des affiliés</h1><p class="mut">Affiliés inscrits sur les produits rattachés aux fournisseurs que vous gérez.</p>${all.length?`<div class="stack">${all.map(x=>`<button class="card" style="text-align:left" data-affiliate-detail="${x.affiliation_id}"><div class="row"><b>${esc(x.affiliate_name||'Membre DropAffy')}</b><span class="act-status ${x.status==='active'?'fulfilled':'pending'}">${esc(x.status)}</span></div><span class="mut">${esc(x.product_title)} · ${dt(x.created_at)}</span><span class="tag">Consulter le suivi</span></button>`).join('')}</div>`:'<div class="card act-empty">Aucun affilié enregistré sur vos produits pour le moment.</div>'}`;
+    app.querySelectorAll('[data-affiliate-detail]').forEach(b=>b.onclick=()=>{const x=all.find(r=>r.affiliation_id===b.dataset.affiliateDetail);if(!x)return;openModal(`<div class="ct-modal-head"><b>Suivi de l’affilié</b><button class="alt" data-modal-close>Fermer ✕</button></div><h2>${esc(x.affiliate_name||'Membre DropAffy')}</h2><p class="mut">Produit : ${esc(x.product_title)}</p><div class="card"><b>Statut : ${esc(x.status)}</b><p class="mut">Origine : ${esc(x.origin||'—')}<br>Inscription : ${dt(x.created_at)}<br>Acceptation : ${dt(x.accepted_at)}<br>Engagement jusqu’au : ${dt(x.commitment_ends_at)}</p></div>`)});
+    return;
+  }
 }
 
 // --- E. Mes ventes ---
@@ -1458,7 +1476,7 @@ async function profile(){
   <p><span class="tag">Membre</span>${nAff?`<span class="tag ct-cert">Affilié · ${nAff} produit(s)</span>`:''}${ap.active?'<span class="tag s">Ambassadeur</span>':''}${state.isAdmin?'<span class="tag">Administrateur</span>':''}</p>
   <h2 class="act-section-h">Mon argent</h2><div class="stack">${row('#/wallet','wallet','Portefeuille')}${row('#/evolution','trend','Mon évolution')}</div>
   <h2 class="act-section-h">Mon réseau</h2><div class="stack">${row('#/contacts','contacts','Mes relations')}${row('#/notifications','bell','Notifications')}${row('#/support','chat','Assistance','Une question ? Écrivez à notre équipe')}</div>
-  <h2 class="act-section-h">Mon activité commerciale</h2><div class="stack">${row('#/seller','store','Mes fiches et produits','Créez des fiches fournisseurs et proposez des produits à La Centrale')}</div>${ambCard}
+  ${ambCard}
   <h2 class="act-section-h">Compte</h2>${(state.isAdmin||state.supportCats.length)?`<div class="stack">${row('#/admin/support','chat','Bureau d’assistance',state.isAdmin?'Tous les tickets techniques et financiers':state.supportCats.map(c=>c==='technical'?'Technique':'Financier').join(' · '))}</div>`:''}
   <details class="card"><summary><b>Modifier mon profil</b></summary><form id="f"><label>Nom complet<input id="pfa" value="${esc(p.full_name)}" required></label>
   <label>Titre professionnel<input id="pfb" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="pfc" value="${esc(p.city||'')}"></label>
