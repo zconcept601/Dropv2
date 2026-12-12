@@ -720,23 +720,19 @@ async function loadSession() {
 }
 
 // ===== src/pages/auth.js =====
-function authView(onDone,mode='login'){
-  nav.hidden=true;topbar.hidden=true;const reg=mode==='register';
+function authView(onDone){
+  nav.hidden=true;topbar.hidden=true;
   app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>DropAffy</h1><p class="mut">Besoin ↔ Réseau ↔ Opportunité</p>
-  <form id="f" class="card">${reg?'<label>Nom complet<input id="n" required autocomplete="name"></label>':''}
-  <label>Numéro de téléphone<input id="p" type="tel" required autocomplete="tel" placeholder="70 12 34 56"></label>
-  <label>Mot de passe<input id="w" type="password" required minlength="8" autocomplete="${reg?'new-password':'current-password'}"></label>
-  ${reg?'<label>Numéro du parrain (facultatif)<input id="ref" type="tel" placeholder="Numéro de la personne qui vous a invité"></label>':''}
-  <button class="full">${reg?'Créer mon compte':'Se connecter'}</button></form>
-  <button class="alt full" id="sw">${reg?'J’ai déjà un compte':'Créer un compte'}</button></div>`;
-  document.getElementById('sw').onclick=()=>authView(onDone,reg?'login':'register');
-  document.getElementById('f').onsubmit=async e=>{e.preventDefault();
-    const d=norm(p.value),email=mail(d);
+  <div class="card" style="text-align:center"><h2>Bienvenue sur DropAffy</h2><p class="mut">Connectez-vous ou créez votre compte avec votre compte Google.</p>
+  <button class="full" id="google-login" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 0 0 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.9 29l-6.6 5.1A20 20 0 0 0 24 44Z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2A20 20 0 0 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/></svg>Continuer avec Google</button>
+  <p class="mut" style="font-size:12px;margin:14px 0 0">Aucun mot de passe DropAffy à retenir. Utilisez votre compte Google.</p></div></div>`;
+  document.getElementById('google-login').onclick=async()=>{
+    const btn=document.getElementById('google-login');btn.disabled=true;btn.textContent='Redirection vers Google…';
     try{
-      if(reg){await q(sb.auth.signUp({email,password:w.value,options:{data:{full_name:n.value.trim(),phone:'+'+d}}}));const rf=document.getElementById('ref');if(rf&&rf.value.trim())await sb.rpc('set_referrer',{p_phone:rf.value})}
-      else await q(sb.auth.signInWithPassword({email,password:w.value}));
-      onDone();
-    }catch(_){}};
+      const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+      if(error)throw error;
+    }catch(err){btn.disabled=false;btn.textContent='Continuer avec Google';toast(err?.message||'Connexion Google impossible. Réessayez.');}
+  };
 }
 
 // ===== src/pages/home.js (allégé) =====
@@ -1622,7 +1618,7 @@ async function profile(){
   <label>Titre professionnel<input id="pfb" value="${esc(p.professional_title||'')}"></label><label>Ville<input id="pfc" value="${esc(p.city||'')}"></label>
   <label>À propos<textarea id="pfd" rows="3">${esc(p.bio||'')}</textarea></label><p class="mut">Téléphone : ${esc(p.phone||'')} (non visible publiquement)</p>
   <button class="full">Enregistrer</button></form></details>
-  <div class="stack">${state.isAdmin?row('#/admin','briefcase','Administration'):''}<button class="alt full" id="pw">Changer le mot de passe</button><button class="alt full" id="out">Se déconnecter</button></div>`;
+  <div class="stack">${state.isAdmin?row('#/admin','briefcase','Administration'):''}<button class="alt full" id="out">Se déconnecter</button></div>`;
   await renderPushControl();
   const g=id=>document.getElementById(id);
   g('departure-request').onclick=async()=>{
@@ -1635,9 +1631,6 @@ async function profile(){
   g('f').onsubmit=async e=>{e.preventDefault();const btn=g('f').querySelector('button');btn.disabled=true;btn.textContent='Enregistrement…';
     try{await q(sb.from('profiles').update({full_name:g('pfa').value.trim(),professional_title:g('pfb').value.trim()||null,city:g('pfc').value.trim()||null,bio:g('pfd').value.trim()||null}).eq('id',me));toast('Profil enregistré.');profile()}catch(_){btn.disabled=false;btn.textContent='Enregistrer'}};
   g('out').onclick=async()=>{if(!await askConfirm('Se déconnecter de DropAffy ?',{ok:'Se déconnecter'}))return;await sb.auth.signOut()};
-  g('pw').onclick=async()=>{const v=await askForm('Choisissez un mot de passe d’au moins 8 caractères.',[{key:'a',label:'Nouveau mot de passe',type:'password'},{key:'b',label:'Confirmer le mot de passe',type:'password'}],{title:'Changer le mot de passe',ok:'Changer'});
-    if(!v)return;if(v.a.length<8){toast('8 caractères minimum.');return}if(v.a!==v.b){toast('Les deux mots de passe sont différents.');return}
-    try{const r=await sb.auth.updateUser({password:v.a});toast(r.error?'Échec : '+r.error.message:'Mot de passe modifié.')}catch(_){toast('Connexion instable. Réessayez.')}};
 
 }
 
