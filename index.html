@@ -350,6 +350,28 @@ nav a.on{background:#E8F7EE;color:#087B46}
 :where(button,a,input,select,textarea,[role="button"]):focus-visible{outline:3px solid rgba(40,120,232,.28);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
+
+/* Communauté : en-tête et outils compacts persistants */
+body.community-view{scroll-padding-top:126px}
+.top.community-top{position:sticky;top:0;z-index:30;max-width:none;width:100%;padding:9px max(16px,calc((100% - 568px)/2));min-height:56px;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);box-shadow:0 5px 18px rgba(0,0,0,.12)}
+.community-top .top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.community-top .top-action{position:relative;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--surface);border:1px solid var(--line);color:var(--brand);text-decoration:none}
+.community-top .top-action svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.community-top .top-action b{position:absolute;right:-5px;top:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--bad);color:#fff;font-size:.62rem;display:grid;place-items:center}
+body.community-view main{padding-top:12px}
+.community-tools{position:sticky;top:56px;z-index:20;margin:0 -16px 12px;padding:8px 16px 9px;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.community-tools form{display:flex;gap:7px;align-items:center;margin:0 0 7px;padding:0;background:transparent;border:0;box-shadow:none}
+.community-tools input{min-width:0;margin:0;padding:9px 11px;border-radius:11px;font-size:.84rem}
+.community-tools button,.community-tools .btn{margin:0;padding:8px 11px;border-radius:10px;font-size:.78rem;white-space:nowrap;box-shadow:none}
+.community-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.community-tabs button{flex:none}
+.community-feed .card{padding:11px 12px;border-radius:15px;margin-bottom:8px;box-shadow:0 3px 10px rgba(0,0,0,.12)}
+.community-feed h2{font-size:.94rem;margin:18px 0 8px}
+.community-feed .community-gallery{gap:6px;margin:7px 0}
+.community-feed .community-gallery img{border-radius:10px}
+.community-feed .mut{font-size:.8rem}
+.community-publish{padding:8px 11px!important;font-size:.78rem!important;border-radius:10px!important;box-shadow:none!important}
+@media(min-width:900px){.top.community-top{padding-left:288px;padding-right:24px}.community-tools{top:56px}}
 </style>
 </head>
 <body>
@@ -487,7 +509,12 @@ const ON = {
   '#/evolution': h => h === '#/evolution', '#/notifications': h => h === '#/notifications', '#/profile': h => /^#\/(profile|admin|support)/.test(h),
   '#/centrale': h => h.startsWith('#/centrale')};
 function setNav() {
-  const h = location.hash || '#/'; nav.hidden = false; topbar.hidden = false;
+  const h = location.hash || '#/', isCommunity = /^#\/community(?:$|\?)/.test(h); nav.hidden = false; topbar.hidden = false;
+  document.body.classList.toggle('community-view', isCommunity);
+  topbar.classList.toggle('community-top', isCommunity);
+  topbar.innerHTML = isCommunity
+    ? `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b><span class="top-actions"><a class="top-action" href="#/contacts" aria-label="Messagerie et relations" title="Messagerie et relations">${icon('chat')}</a><a class="top-action" href="#/notifications" aria-label="Notifications" title="Notifications">${icon('bell')}${state.unreadNotifications?`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a></span>`
+    : `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b>`;
   nav.innerHTML = TABS.map(([u, l, i, x]) => { const on = ON[u](h);
     return `<a href="${u}" class="${on ? 'on' : ''} ${x ? 'x' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${l}${u==='#/notifications'&&state.unreadNotifications?`<b class="nav-notif-count">${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a>`; }).join('');
 }
@@ -723,25 +750,16 @@ async function loadSession() {
 function authView(onDone){
   nav.hidden=true;topbar.hidden=true;
   app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>DropAffy</h1><p class="mut">Besoin ↔ Réseau ↔ Opportunité</p>
-  <div class="card" style="text-align:center"><h2>Bienvenue sur DropAffy</h2><p class="mut">Choisissez une option pour accéder à votre compte avec Google.</p>
-  <button class="full" id="google-signup" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 0 0 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.9 29l-6.6 5.1A20 20 0 0 0 24 44Z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2A20 20 0 0 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/></svg>S'inscrire avec Google</button>
-  <button class="full alt" id="google-login" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 0 0 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.9 29l-6.6 5.1A20 20 0 0 0 24 44Z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2A20 20 0 0 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/></svg>Se connecter avec Google</button>
-  <button class="link" id="google-recovery" type="button" style="background:none;border:0;color:var(--primary);text-decoration:underline;padding:8px">Mot de passe oublié ?</button>
-  <p class="mut" style="font-size:12px;margin:10px 0 0">DropAffy n'utilise aucun mot de passe. La récupération d'accès se fait auprès de Google.</p></div></div>`;
-  const startGoogle=async(label)=>{
-    const buttons=[document.getElementById('google-signup'),document.getElementById('google-login')];
-    buttons.forEach(b=>{b.disabled=true;b.textContent='Redirection vers Google…';});
+  <div class="card" style="text-align:center"><h2>Bienvenue sur DropAffy</h2><p class="mut">Connectez-vous ou créez votre compte avec votre compte Google.</p>
+  <button class="full" id="google-login" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 0 0 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.9 29l-6.6 5.1A20 20 0 0 0 24 44Z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2A20 20 0 0 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/></svg>Continuer avec Google</button>
+  <p class="mut" style="font-size:12px;margin:14px 0 0">Aucun mot de passe DropAffy à retenir. Utilisez votre compte Google.</p></div></div>`;
+  document.getElementById('google-login').onclick=async()=>{
+    const btn=document.getElementById('google-login');btn.disabled=true;btn.textContent='Redirection vers Google…';
     try{
       const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
       if(error)throw error;
-    }catch(err){
-      buttons.forEach((b,i)=>{b.disabled=false;b.textContent=i===0?"S'inscrire avec Google":'Se connecter avec Google';});
-      toast(err?.message||'Connexion Google impossible. Réessayez.');
-    }
+    }catch(err){btn.disabled=false;btn.textContent='Continuer avec Google';toast(err?.message||'Connexion Google impossible. Réessayez.');}
   };
-  document.getElementById('google-signup').onclick=()=>startGoogle('signup');
-  document.getElementById('google-login').onclick=()=>startGoogle('login');
-  document.getElementById('google-recovery').onclick=()=>{location.href='https://accounts.google.com/signin/recovery';};
 }
 
 // ===== src/pages/home.js (allégé) =====
@@ -892,22 +910,30 @@ function bindCommunityPicker(input,preview,initial=[]){
 const SKIND = {product:['La Centrale','#/product/'], property:['Immobilier','#/p/property/'], transport:['Transport','#/p/transport/'], offer:['Communauté','#/p/offer/']};
 async function community() {
   const feed = t => sb.from(t).select('*').eq('status', 'approved').order('created_at', {ascending:false}).limit(30);
-  const mine = t => sb.from(t).select('id,title,status,expires_at,images,created_at').eq('user_id', state.me.id).order('created_at', {ascending:false}).limit(20);
+  const mine = t => sb.from(t).select('id,title,status,expires_at,images').eq('user_id', state.me.id).order('created_at', {ascending:false}).limit(20);
   const [o, s, mo, ms] = await Promise.all([feed('offers'), feed('searches'), mine('offers'), mine('searches')]);
-  const offers=o.data||[], searches=s.data||[];
-  const publications=[...offers.map(x=>({...x,_kind:'offer'})),...searches.map(x=>({...x,_kind:'search'}))].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
-  const my=[...(mo.data||[]).map(x=>({...x,k:'offer'})),...(ms.data||[]).map(x=>({...x,k:'search'}))].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
-  const all=[...publications,...my], imageMap=new Map();
+  const tab = state.feedTab, list = (tab === 'offer' ? o : s).data || [];
+  const my = [...(mo.data || []).map(x => ({...x, k:'offer'})), ...(ms.data || []).map(x => ({...x, k:'search'}))];
+  const all=[...list,...my];const imageMap=new Map();
   await Promise.all(all.map(async r=>{if(!imageMap.has(r.id))imageMap.set(r.id,await communitySignedImages(r.images||[]));}));
-  const categories=[...new Set(publications.map(x=>(x.category||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
-  const card=r=>`<a class="card community-feed-card" href="#/p/${r._kind}/${r.id}" style="display:block;text-decoration:none"><div class="row" style="justify-content:space-between;gap:8px;align-items:center"><span class="tag ${r._kind==='search'?'s':''}">${r._kind==='offer'?'OFFRE':'BESOIN'}</span><span class="mut">${esc(r.city||'')}</span></div>${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b style="display:block;margin-top:8px">${esc(r.title)}</b><span class="tag">${esc(r.category||'Général')}</span><p class="mut" style="margin:7px 0 0">${esc(r.description||'').slice(0,150)}${(r.description||'').length>150?'…':''}</p></a>`;
-  app.innerHTML=`<div class="row" style="align-items:center"><div><h1 style="margin-bottom:2px">Communauté</h1><p class="mut" style="margin:0">Besoins, offres et opportunités du réseau</p></div><a class="btn" href="#/publish">Publier</a></div>
-  <form id="sf" class="card" style="margin-top:14px"><label for="sq"><b>Que recherchez-vous ?</b></label><div class="row" style="gap:8px"><input id="sq" type="search" minlength="2" maxlength="80" placeholder="Un service, un partenaire, un besoin…" style="flex:1;min-width:0"><button type="submit">Rechercher</button></div><div style="margin-top:10px"><label for="community-category" class="mut">Filtrer par catégorie</label><select id="community-category"><option value="">Toutes les catégories</option>${categories.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div></form>
-  <div id="res"></div><section id="feed"><div class="row" style="align-items:baseline;margin:18px 0 10px"><h2 style="margin:0">Le fil de la communauté</h2><span class="mut" id="community-count">${publications.length} publication(s)</span></div><div class="row" style="gap:8px;margin-bottom:12px"><button type="button" class="alt" data-kind="all">Tout</button><button type="button" class="alt" data-kind="offer">Offres</button><button type="button" class="alt" data-kind="search">Besoins</button></div><div id="community-feed-list">${publications.map(card).join('')||'<p class="card mut">Aucune publication validée pour le moment. Vous pouvez lancer la première opportunité.</p>'}</div><section class="card" style="margin-top:18px"><div class="row" style="align-items:center"><div><b>Vos publications</b><p class="mut" style="margin:3px 0 0">Suivez leur validation et gérez-les depuis votre espace.</p></div><a class="btn alt" href="#/activity/publications">Gérer ${my.length?`(${my.length})`:''}</a></div></section></section>`;
-  let kindFilter='all';
-  const applyFilters=()=>{const category=document.getElementById('community-category').value;const filtered=publications.filter(r=>(kindFilter==='all'||r._kind===kindFilter)&&(!category||(r.category||'').trim()===category));document.getElementById('community-feed-list').innerHTML=filtered.map(card).join('')||'<p class="card mut">Aucune publication ne correspond à ces filtres. Essayez une autre catégorie ou publiez une nouvelle offre ou un besoin.</p>';document.getElementById('community-count').textContent=`${filtered.length} publication(s)`;app.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('alt',b.dataset.kind!==kindFilter));};
-  app.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{kindFilter=b.dataset.kind;applyFilters();});document.getElementById('community-category').onchange=applyFilters;
-  document.getElementById('sf').onsubmit=async e=>{e.preventDefault();const t=document.getElementById('sq').value.trim(),res=document.getElementById('res'),fd=document.getElementById('feed');if(t.length<2){toast('Saisissez au moins deux caractères.');return;}res.innerHTML='<p class="card mut" aria-busy="true">Recherche dans le réseau…</p>';fd.hidden=true;try{const rows=await q(sb.rpc('search_network',{p_q:t}));if(!rows.length)res.innerHTML=`<div class="card"><b>Rien ne correspond à « ${esc(t)} ».</b><p class="mut">Aucune offre ou aucun besoin pertinent n’a été trouvé dans le réseau. Publiez votre recherche pour donner aux membres l’occasion de vous répondre.</p><a class="btn full" href="#/publish/search/${encodeURIComponent(t)}">Publier ce besoin</a></div><button class="alt full" id="clr">Revenir au fil</button>`;else res.innerHTML=Object.keys(SKIND).filter(k=>rows.some(r=>r.kind===k)).map(k=>`<h2>${SKIND[k][0]}</h2>`+rows.filter(r=>r.kind===k).map(r=>`<a class="card" href="${SKIND[k][1]}${r.id}"><b>${esc(r.title)}</b><br><span class="tag">${esc(r.subtitle)}</span>${r.price!=null?`<b>${fcfa(r.price)}</b> `:''}<span class="mut">${esc(r.city||'')}</span></a>`).join('')).join('')+'<button class="alt full" id="clr">Revenir au fil</button>';const clr=document.getElementById('clr');if(clr)clr.onclick=()=>{res.innerHTML='';fd.hidden=false;document.getElementById('sq').value='';};}catch(err){res.innerHTML='<p class="card mut">La recherche est momentanément indisponible. Réessayez dans un instant.</p><button class="alt full" id="clr">Revenir au fil</button>';const clr=document.getElementById('clr');if(clr)clr.onclick=()=>{res.innerHTML='';fd.hidden=false;};}};
+  const card=(r,k)=>`<a class="card" href="#/p/${k}/${r.id}">${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b>${esc(r.title)}</b><br><span class="tag">${esc(r.category || 'Général')}</span><span class="mut">${esc(r.city || '')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description).slice(0, 110)}</p></a>`;
+  app.innerHTML = `<div class="row"><h1 style="font-size:1.35rem;margin:4px 0 10px">Communauté</h1><a class="btn community-publish" href="#/publish">＋ Publier</a></div>
+  <div class="community-tools"><form id="sf"><input id="sq" type="search" minlength="2" maxlength="80" required placeholder="Rechercher une offre ou un besoin…"><button type="submit">Chercher</button></form>
+  <div class="community-tabs"><button class="${tab === 'offer' ? '' : 'alt'}" data-t="offer">Offres</button><button class="${tab === 'search' ? '' : 'alt'}" data-t="search">Besoins</button></div></div>
+  <div id="res"></div><div id="feed" class="community-feed">
+  ${list.map(r=>card(r,tab)).join('') || '<p class="card mut">Aucune publication validée pour le moment. Publiez la première.</p>'}
+  <h2>Mes publications</h2>${my.map(x=>`<a class="card" href="#/p/${x.k}/${x.id}">${communityGallery(imageMap.get(x.id),'Photo de ma publication')}<div class="row"><b>${esc(x.title)}</b><span class="tag s">${esc(STATUS[x.status] || x.status)}</span></div></a>`).join('') || '<p class="card mut">Vous n’avez rien publié.</p>'}</div>`;
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { state.feedTab = b.dataset.t; community(); });
+  document.getElementById('sf').onsubmit = async e => { e.preventDefault();
+    const t = document.getElementById('sq').value.trim(), res = document.getElementById('res'), fd = document.getElementById('feed');
+    res.innerHTML = '<p class="card mut" aria-busy="true">Recherche…</p>'; fd.hidden = true;
+    try {
+      const rows = await q(sb.rpc('search_network', {p_q:t}));
+      if (!rows.length) res.innerHTML = `<div class="card"><b>Rien ne correspond à « ${esc(t)} ».</b><p class="mut">Ni La Centrale, ni Immobilier, ni Transport, ni la Communauté ne répondent à ce besoin pour le moment. Publiez une recherche : le réseau pourra vous répondre.</p><a class="btn full" href="#/publish/search/${encodeURIComponent(t)}">Créer une recherche</a></div><button class="alt full" id="clr">Effacer la recherche</button>`;
+      else res.innerHTML = Object.keys(SKIND).filter(k => rows.some(r => r.kind === k)).map(k => `<h2>${SKIND[k][0]}</h2>` + rows.filter(r => r.kind === k).map(r => `<a class="card" href="${SKIND[k][1]}${r.id}"><b>${esc(r.title)}</b><br><span class="tag">${esc(r.subtitle)}</span>${r.price != null ? `<b>${fcfa(r.price)}</b> ` : ''}<span class="mut">${esc(r.city || '')}</span></a>`).join('')).join('') + '<button class="alt full" id="clr">Effacer la recherche</button>';
+      document.getElementById('clr').onclick = () => community();
+    } catch (_) { res.innerHTML = ''; fd.hidden = false; }
+  };
 }
 
 // ===== src/pages/publish.js =====
