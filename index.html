@@ -1177,9 +1177,14 @@ async function activityHub() {
   app.innerHTML = `<h1>Mes activités</h1>
     <p class="mut" style="margin-top:-8px">Retrouvez vos actions à effectuer, vos échanges et vos résultats commerciaux.</p>
     ${todo.length ? `<h2>À traiter en priorité</h2>${todo.map(([n,l,h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag s">Traiter →</span></a>`).join('')}` : `<div class="card"><b>Tout est à jour !</b><p class="mut">Aucune action urgente pour le moment. Continuez à développer votre réseau.</p></div>`}
+    <h2>Mes publications</h2>
+    <a class="card act-tile" href="#/activity/publications" style="display:flex;flex-direction:row;align-items:center;gap:14px;min-height:0;padding:16px;text-decoration:none;color:inherit">
+      <span class="ico" style="font-size:1.5rem">${icon('file')}</span>
+      <span style="display:flex;flex:1;flex-direction:column;gap:5px;min-width:0"><b>Consulter et gérer mes publications</b><span class="mut">Offres, besoins, immobilier et transport · ${tot} publication(s)</span><span class="mut">${approvedPub} publiée(s) · ${pendingPub} en attente · ${rejectedPub} refusée(s) · ${expiredPub} expirée(s)</span></span>
+      <span class="tag s">Gérer →</span>
+    </a>
     <h2>Mon réseau</h2>
     <div class="grid">
-      <a class="card stat" href="#/activity/publications"><b>${tot}</b><span class="mut">Gérer mes publications · ${approvedPub} visibles</span></a>
       <a class="card stat" href="#/activity/relations?onglet=recues"><b>${reqRecvTotal}</b><span class="mut">Mises en relation reçues</span></a>
       <a class="card stat" href="#/activity/relations?onglet=envoyees"><b>${reqSentTotal}</b><span class="mut">Mises en relation envoyées</span></a>
       <a class="card stat" href="#/activity/relations?onglet=recues&statut=pending"><b>${reqRecvPending}</b><span class="mut">Demandes à répondre</span></a>
