@@ -467,7 +467,7 @@ const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedT
 // ===== src/utils/format.js =====
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fcfa = n => new Intl.NumberFormat('fr-FR').format(n || 0) + ' FCFA';
-const dt = d => new Date(d).toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'});
+const dt = d => { if (d == null || d === '') return '—'; const v = new Date(d); return Number.isNaN(v.getTime()) ? '—' : v.toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'}); };
 const norm = p => { let d = String(p).replace(/\D/g, ''); if (d.length === 8) d = '226' + d; return d; };
 const mail = d => `p${d}@users.dropaffy.app`;
 
@@ -1314,7 +1314,7 @@ async function activityRelations(onglet, statut) {
 // --- D. Mon espace commercial : cartes + pages détaillées et fenêtres modales ---
 async function activityCommerce(onglet) {
   const me = state.me.id;
-  const section = ['produits','contacts','ventes','partages','affilies'].includes(onglet) ? onglet : '';
+  const section = ['produits','contacts','ventes','partages','affilies','demandes','trouver','paiements'].includes(onglet) ? onglet : '';
   const back = `<a class="act-crumb" href="#/activity/commerce">← Mon espace commercial</a>`;
   const openModal = html => {
     document.getElementById('commerce-modal')?.remove();
@@ -1346,8 +1346,13 @@ async function activityCommerce(onglet) {
         ${card('#/activity/commerce?onglet=contacts','contacts','Demandes de contact','Demandes reçues sur les produits de La Centrale uniquement.',contactCount)}
         ${card('#/activity/commerce?onglet=ventes','trend','Mes ventes','Commandes, paiements, validations et commissions.',salesCount)}
         ${card('#/activity/commerce?onglet=partages','link','Mes produits partenaires','Produits auxquels vous êtes déjà affilié ou dont l’affiliation est en attente.',partnerCount)}
-        ${card('#/activity/commerce?onglet=affilies','community','Gestion des affiliés','Consulter les affiliés et suivre leur activité sur vos produits.',affiliateCount)}
-      </div>`;
+        </div>
+      <section class="card" style="margin-top:16px"><div class="row"><span class="ico">${icon('users')}</span><div><h2 style="margin:0">Gestion des affiliés</h2><p class="mut" style="margin:4px 0 0">Recrutement, demandes, suivi et paiements des affiliés de vos produits.</p></div></div><div class="grid" style="margin-top:12px">
+        ${card('#/activity/commerce?onglet=demandes','inbox','Demandes d’affiliation','Accepter, refuser ou demander un échange avant décision.',affiliateCount)}
+        ${card('#/activity/commerce?onglet=trouver','user-search','Trouver des affiliés','Rechercher des membres affiliés dans le réseau.',0)}
+        ${card('#/activity/commerce?onglet=affilies','users-round','Gérer les affiliés','Consulter chaque affiliation et suivre son engagement.',affiliateCount)}
+        ${card('#/activity/commerce?onglet=paiements','wallet','Statut de paiement des affiliés','Consulter les commissions enregistrées et leur état.',0)}
+      </div></section>`;
     return;
   }
 
@@ -1383,13 +1388,61 @@ async function activityCommerce(onglet) {
     return;
   }
 
+  if(section==='demandes') {
+    if(!state.isAmbassador && !state.isAdmin){app.innerHTML=`${back}<h1>Demandes d’affiliation</h1><div class="card act-empty">Cette rubrique est réservée aux responsables des produits.</div>`;return;}
+    const rows=(await q(sb.rpc('list_affiliation_requests')))||[];
+    const pending=rows.filter(x=>x.status==='pending');
+    const label=s=>({pending:'En attente',active:'Acceptée',refused:'Refusée',withdrawn:'Retirée',ended:'Terminée',change_pending:'Conditions à confirmer'})[s]||s||'—';
+    app.innerHTML=`${back}<h1>Demandes d’affiliation</h1><p class="mut">Examinez chaque demande séparément avant d’accepter le candidat sur le produit concerné.</p><div class="row"><span class="tag s">${pending.length} à traiter</span><span class="tag">${rows.length} au total</span></div>${rows.length?`<div class="stack">${rows.map(x=>`<button class="card" style="text-align:left" data-aff-request="${x.id}"><div class="row"><b>${esc(x.affiliate_name||'Membre DropAffy')}</b><span class="act-status ${x.status==='active'?'fulfilled':x.status==='refused'?'rejected':'pending'}">${label(x.status)}</span></div><span class="mut">${esc(x.product_title||'Produit')} · ${dt(x.created_at)}</span><span class="tag">Ouvrir la demande</span></button>`).join('')}</div>`:'<div class="card act-empty">Aucune demande d’affiliation pour le moment.</div>'}`;
+    app.querySelectorAll('[data-aff-request]').forEach(b=>b.onclick=()=>{const x=rows.find(r=>r.id===b.dataset.affRequest);if(!x)return;openModal(`<div class="ct-modal-head"><b>Demande d’affiliation</b><button class="alt" data-modal-close>Fermer ✕</button></div><h2>${esc(x.affiliate_name||'Membre DropAffy')}</h2><p class="mut">Produit demandé : <b>${esc(x.product_title||'Produit')}</b></p><div class="card"><b>Statut : ${label(x.status)}</b><p class="mut">Demande reçue : ${dt(x.created_at)}<br>Origine : ${esc(({requested:'Demande directe',recruited:'Recrutement',referral:'Recommandation'})[x.origin]||x.origin||'—')}<br>Affiliés actifs : ${Number(x.active_count)||0}${x.quota?` / ${x.quota}`:''}</p></div>${x.status==='pending'?`<div class="stack"><button data-aff-decision="accept">Accepter la demande</button><button class="bad" data-aff-decision="reject">Refuser la demande</button><button class="alt" data-aff-contact>Demander à entrer en contact avec l’affilié</button></div>`:''}`);
+      const modal=document.getElementById('commerce-modal');
+      modal?.querySelector('[data-aff-decision="accept"]')?.addEventListener('click',async()=>{if(!await askConfirm(`Accepter ${x.affiliate_name||'ce membre'} sur « ${x.product_title} » ? L’engagement de 30 jours commencera à l’acceptation.`,{title:'Accepter l’affiliation',ok:'Accepter'}))return;try{await q(sb.rpc('decide_affiliation',{p_affiliation_id:x.id,p_accept:true,p_reason:null}));toast('Demande acceptée.');activityCommerce('demandes');}catch(e){toast(e?.message||'Impossible d’accepter cette demande.');}});
+      modal?.querySelector('[data-aff-decision="reject"]')?.addEventListener('click',async()=>{const reason=await askText('Motif du refus (obligatoire).',{title:'Refuser la demande',ok:'Confirmer le refus',danger:true});if(!reason)return;try{await q(sb.rpc('decide_affiliation',{p_affiliation_id:x.id,p_accept:false,p_reason:reason}));toast('Demande refusée.');activityCommerce('demandes');}catch(e){toast(e?.message||'Impossible de refuser cette demande.');}});
+      modal?.querySelector('[data-aff-contact]')?.addEventListener('click',async()=>{if(!await askConfirm(`Envoyer à ${x.affiliate_name||'ce membre'} une notification indiquant que vous souhaitez échanger au sujet de « ${x.product_title} » ?`,{title:'Demander un échange',ok:'Envoyer'}))return;try{await q(sb.rpc('request_affiliate_contact',{p_affiliation_id:x.id}));toast('Invitation à échanger envoyée.');modal.remove();}catch(e){toast(e?.message||'Impossible d’envoyer cette invitation.');}});
+    });
+    return;
+  }
+
+  if(section==='trouver') {
+    if(!state.isAmbassador && !state.isAdmin){app.innerHTML=`${back}<h1>Trouver des affiliés</h1><div class="card act-empty">Cette rubrique est réservée aux responsables des produits.</div>`;return;}
+    let members=[];
+    try { const roles=await q(sb.from('user_roles').select('user_id').eq('role','affiliate').limit(300)); const ids=[...new Set((roles||[]).map(x=>x.user_id).filter(x=>x&&x!==me))]; if(ids.length) members=(await q(sb.from('profiles').select('id,full_name,city,professional_title,avatar_url').in('id',ids).eq('account_status','active').order('full_name').limit(200)))||[]; } catch(e) { console.warn('Répertoire affiliés',e); }
+    app.innerHTML=`${back}<h1>Trouver des affiliés</h1><p class="mut">Membres ayant déjà le statut d’affilié et disposant d’un compte actif.</p><input id="affiliate-search" type="search" placeholder="Rechercher par nom ou ville" aria-label="Rechercher un affilié"><div id="affiliate-directory" class="stack" style="margin-top:12px"></div>`;
+    const draw=()=>{const term=(document.getElementById('affiliate-search')?.value||'').toLocaleLowerCase();const list=members.filter(x=>[x.full_name,x.city,x.professional_title].some(v=>String(v||'').toLocaleLowerCase().includes(term)));const target=document.getElementById('affiliate-directory');if(target)target.innerHTML=list.length?list.map(x=>`<div class="card"><b>${esc(x.full_name||'Membre affilié')}</b><p class="mut">${esc(x.professional_title||'Affilié DropAffy')}${x.city?' · '+esc(x.city):''}</p></div>`).join(''):'<div class="card act-empty">Aucun affilié correspondant. Vérifiez l’orthographe ou essayez une autre recherche.</div>';};
+    document.getElementById('affiliate-search')?.addEventListener('input',draw);draw();return;
+  }
+
+  if(section==='paiements') {
+    if(!state.isAmbassador && !state.isAdmin){app.innerHTML=`${back}<h1>Statut de paiement des affiliés</h1><div class="card act-empty">Cette rubrique est réservée aux responsables des produits.</div>`;return;}
+    const links=await q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me));const own=await q(sb.from('suppliers').select('id').eq('created_by',me));const ids=[...new Set([...(links||[]).map(x=>x.supplier_id),...(own||[]).map(x=>x.id)].filter(Boolean))];
+    let rows=[];
+    if(ids.length){
+      const products=(await q(sb.from('products').select('id,title').in('supplier_id',ids)))||[];
+      const pids=products.map(x=>x.id);
+      if(pids.length){
+        const sales=(await q(sb.from('sales').select('id,product_id,affiliate_id,status,amount,paid_at,payment_reference,created_at').in('product_id',pids).order('created_at',{ascending:false}).limit(200)))||[];
+        const saleIds=sales.map(x=>x.id);
+        if(saleIds.length){
+          const commissions=(await q(sb.from('affiliate_commissions').select('id,sale_id,beneficiary_id,amount,status,created_at').eq('role','affiliate').in('sale_id',saleIds).order('created_at',{ascending:false}).limit(300)))||[];
+          const memberIds=[...new Set(commissions.map(x=>x.beneficiary_id).filter(Boolean))];const names={};
+          if(memberIds.length){const ps=await q(sb.from('profiles').select('id,full_name').in('id',memberIds));(ps||[]).forEach(x=>names[x.id]=x.full_name);}
+          rows=commissions.map(c=>{const sale=sales.find(x=>x.id===c.sale_id)||{};return {...c,affiliate_name:names[c.beneficiary_id]||'Membre affilié',product_title:products.find(p=>p.id===sale.product_id)?.title,sale_status:sale.status,sale_paid_at:sale.paid_at,payment_reference:sale.payment_reference,sale_created_at:sale.created_at};});
+        }
+      }
+    }
+    const commissionLabel=s=>({recorded:'Commission enregistrée',paid:'Commission versée',pending:'En attente',reserved:'Réservée',cancelled:'Annulée',refunded:'Remboursée'})[s]||s||'—';
+    const saleLabel=s=>({declared:'Vente déclarée',paid:'Paiement client enregistré',confirmed:'Réception confirmée',admin_validated:'Contrôle administratif terminé',validated:'Vente validée',cancelled:'Annulée',refunded:'Remboursée'})[s]||s||'—';
+    app.innerHTML=`${back}<h1>Statut de paiement des affiliés</h1><p class="mut">Commissions attribuées aux affiliés sur les ventes de vos produits. Le statut de commission est présenté séparément du paiement du client.</p>${rows.length?`<div class="stack">${rows.map(x=>`<div class="card"><div class="row"><b>${esc(x.affiliate_name)}</b><span class="act-status ${x.status==='paid'?'fulfilled':x.status==='cancelled'?'rejected':'pending'}">${commissionLabel(x.status)}</span></div><p class="mut">${esc(x.product_title||'Produit')} · ${dt(x.sale_created_at||x.created_at)}<br>État de la vente : ${saleLabel(x.sale_status)}<br>Paiement client : ${x.sale_paid_at?'Enregistré':'Non enregistré'}${x.payment_reference?' · Réf. '+esc(x.payment_reference):''}</p><b>Commission : ${fcfa(x.amount)}</b></div>`).join('')}</div>`:'<div class="card act-empty">Aucune commission d’affilié enregistrée sur les ventes de vos produits.</div>'}<p class="mut" style="margin-top:12px">La base actuelle enregistre les commissions attribuées, mais ne distingue pas encore un versement effectif à l’affilié. Le statut « Commission enregistrée » ne signifie donc pas que le transfert a été effectué.</p>`;
+    return;
+  }
+
   if(section==='affilies') {
     if(!state.isAmbassador && !state.isAdmin){app.innerHTML=`${back}<h1>Gestion des affiliés</h1><div class="card act-empty">Le suivi des affiliés est réservé aux responsables des produits.</div>`;return;}
     const links=await q(sb.from('supplier_ambassadors').select('supplier_id').eq('ambassador_id',me));const ids=(links||[]).map(x=>x.supplier_id).filter(Boolean);
     const products=ids.length?await q(sb.from('products').select('id,title,status').in('supplier_id',ids)):[];
     const all=[];for(const p of products||[]){try{const rs=await q(sb.rpc('list_product_affiliates',{p_product_id:p.id}));(rs||[]).forEach(a=>all.push({...a,product_title:p.title,product_status:p.status}));}catch(_){}}
-    app.innerHTML=`${back}<h1>Gestion des affiliés</h1><p class="mut">Affiliés inscrits sur les produits rattachés aux fournisseurs que vous gérez.</p>${all.length?`<div class="stack">${all.map(x=>`<button class="card" style="text-align:left" data-affiliate-detail="${x.affiliation_id}"><div class="row"><b>${esc(x.affiliate_name||'Membre DropAffy')}</b><span class="act-status ${x.status==='active'?'fulfilled':'pending'}">${esc(x.status)}</span></div><span class="mut">${esc(x.product_title)} · ${dt(x.created_at)}</span><span class="tag">Consulter le suivi</span></button>`).join('')}</div>`:'<div class="card act-empty">Aucun affilié enregistré sur vos produits pour le moment.</div>'}`;
-    app.querySelectorAll('[data-affiliate-detail]').forEach(b=>b.onclick=()=>{const x=all.find(r=>r.affiliation_id===b.dataset.affiliateDetail);if(!x)return;openModal(`<div class="ct-modal-head"><b>Suivi de l’affilié</b><button class="alt" data-modal-close>Fermer ✕</button></div><h2>${esc(x.affiliate_name||'Membre DropAffy')}</h2><p class="mut">Produit : ${esc(x.product_title)}</p><div class="card"><b>Statut : ${esc(x.status)}</b><p class="mut">Origine : ${esc(x.origin||'—')}<br>Inscription : ${dt(x.created_at)}<br>Acceptation : ${dt(x.accepted_at)}<br>Engagement jusqu’au : ${dt(x.commitment_ends_at)}</p></div>`)});
+    app.innerHTML=`${back}<h1>Gestion des affiliés</h1><p class="mut">Affiliés inscrits sur les produits rattachés aux fournisseurs que vous gérez.</p>${all.length?`<div class="stack">${all.map(x=>`<button class="card" style="text-align:left" data-affiliate-detail="${x.affiliation_id}"><div class="row"><b>${esc(x.affiliate_name||'Membre DropAffy')}</b><span class="act-status ${x.status==='active'?'fulfilled':x.status==='refused'?'rejected':'pending'}">${esc(({pending:'En attente',active:'Actif',refused:'Refusé',withdrawn:'Retiré',ended:'Terminé',change_pending:'Conditions à confirmer'})[x.status]||x.status||'—')}</span></div><span class="mut">${esc(x.product_title)} · ${dt(x.created_at)}</span><span class="tag">Consulter le suivi</span></button>`).join('')}</div>`:'<div class="card act-empty">Aucun affilié enregistré sur vos produits pour le moment.</div>'}`;
+    app.querySelectorAll('[data-affiliate-detail]').forEach(b=>b.onclick=()=>{const x=all.find(r=>r.affiliation_id===b.dataset.affiliateDetail);if(!x)return;const labels={pending:'En attente',active:'Actif',refused:'Refusé',withdrawn:'Retiré',ended:'Terminé',change_pending:'Conditions à confirmer'};openModal(`<div class="ct-modal-head"><b>Suivi de l’affilié</b><button class="alt" data-modal-close>Fermer ✕</button></div><h2>${esc(x.affiliate_name||'Membre DropAffy')}</h2><p class="mut">Produit : <b>${esc(x.product_title)}</b></p><div class="card"><b>Statut : ${labels[x.status]||esc(x.status||'—')}</b><p class="mut">Origine : ${esc(({requested:'Demande directe',recruited:'Recrutement',referral:'Recommandation'})[x.origin]||x.origin||'—')}<br>Demande : ${dt(x.created_at)}<br>Acceptation : ${dt(x.accepted_at)}<br>Engagement jusqu’au : ${dt(x.commitment_ends_at)}</p></div>${x.status==='pending'?`<button data-manage-aff-decision="accept">Accepter la demande</button><button class="bad" data-manage-aff-decision="reject">Refuser la demande</button>`:''}<button class="alt" data-manage-aff-contact>Demander à entrer en contact</button>`);const modal=document.getElementById('commerce-modal');modal?.querySelector('[data-manage-aff-decision="accept"]')?.addEventListener('click',async()=>{if(!await askConfirm('Accepter cette affiliation ?',{ok:'Accepter'}))return;try{await q(sb.rpc('decide_affiliation',{p_affiliation_id:x.affiliation_id,p_accept:true,p_reason:null}));toast('Affiliation acceptée.');activityCommerce('affilies');}catch(e){toast(e?.message||'Action impossible.');}});modal?.querySelector('[data-manage-aff-decision="reject"]')?.addEventListener('click',async()=>{const reason=await askText('Motif du refus (obligatoire).',{title:'Refuser la demande',ok:'Confirmer',danger:true});if(!reason)return;try{await q(sb.rpc('decide_affiliation',{p_affiliation_id:x.affiliation_id,p_accept:false,p_reason:reason}));toast('Affiliation refusée.');activityCommerce('affilies');}catch(e){toast(e?.message||'Action impossible.');}});modal?.querySelector('[data-manage-aff-contact]')?.addEventListener('click',async()=>{try{await q(sb.rpc('request_affiliate_contact',{p_affiliation_id:x.affiliation_id}));toast('Invitation à échanger envoyée.');modal.remove();}catch(e){toast(e?.message||'Action impossible.');}});});
     return;
   }
 }
@@ -1479,7 +1532,7 @@ async function activities(a) {
   if (!subRoute) return activityHub();
   if (subRoute === 'publications') return activityPublications(params.get('statut') || '');
   if (subRoute === 'relations') return activityRelations(params.get('onglet') || 'recues', params.get('statut') || '');
-  if (subRoute === 'commerce') return activityCommerce(params.get('onglet') || 'produits');
+  if (subRoute === 'commerce') return activityCommerce(params.get('onglet') || '');
   if (subRoute === 'ventes') return activitySales(params.get('statut') || '');
   if (subRoute === 'ventes-ambassadeur') return activityAmbassadorSales();
   if (subRoute === 'fournisseurs') return seller();
