@@ -372,6 +372,22 @@ body.community-view main{padding-top:12px}
 .community-feed .mut{font-size:.8rem}
 .community-publish{padding:8px 11px!important;font-size:.78rem!important;border-radius:10px!important;box-shadow:none!important}
 @media(min-width:900px){.top.community-top{padding-left:288px;padding-right:24px}.community-tools{top:56px}}
+
+/* En-tête global persistant sur toute la plateforme */
+.top.global-top{position:sticky;top:0;z-index:40;max-width:none;width:100%;min-height:56px;margin:0;padding:9px max(16px,calc((100% - 568px)/2));background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);box-shadow:0 5px 18px rgba(0,0,0,.12)}
+.global-top .top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+.global-top .top-action{position:relative;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--surface);border:1px solid var(--line);color:var(--brand);text-decoration:none}
+.global-top .top-action svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.global-top .top-action b{position:absolute;right:-5px;top:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--bad);color:#fff;font-size:.62rem;display:grid;place-items:center}
+@media(min-width:900px){.top.global-top{padding-left:288px;padding-right:24px}}
+/* Recherche et filtres collés sous l'en-tête global */
+.community-tools,.ct-tools,.opportunity-tools{position:sticky;top:56px;z-index:30;background:color-mix(in srgb,var(--bg) 97%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.community-tools{margin:0 -16px 12px;padding:8px 16px 9px}
+.ct-tools,.opportunity-tools{margin:0 -16px 12px;padding:8px 16px 7px}
+.ct-tools .ct-search{margin:0 0 7px}
+.ct-tools .ct-cats{margin:0;}
+@media(min-width:900px){.community-tools,.ct-tools,.opportunity-tools{top:56px}}
+
 </style>
 </head>
 <body>
@@ -511,10 +527,9 @@ const ON = {
 function setNav() {
   const h = location.hash || '#/', isCommunity = /^#\/community(?:$|\?)/.test(h); nav.hidden = false; topbar.hidden = false;
   document.body.classList.toggle('community-view', isCommunity);
+  topbar.classList.add('global-top');
   topbar.classList.toggle('community-top', isCommunity);
-  topbar.innerHTML = isCommunity
-    ? `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b><span class="top-actions"><a class="top-action" href="#/contacts" aria-label="Messagerie et relations" title="Messagerie et relations">${icon('chat')}</a><a class="top-action" href="#/notifications" aria-label="Notifications" title="Notifications">${icon('bell')}${state.unreadNotifications?`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a></span>`
-    : `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b>`;
+  topbar.innerHTML = `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b><span class="top-actions"><a class="top-action" href="#/contacts" aria-label="Messagerie et relations" title="Messagerie et relations">${icon('chat')}</a><a class="top-action" href="#/notifications" aria-label="Notifications" title="Notifications">${icon('bell')}${state.unreadNotifications?`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a></span>`;
   nav.innerHTML = TABS.map(([u, l, i, x]) => { const on = ON[u](h);
     return `<a href="${u}" class="${on ? 'on' : ''} ${x ? 'x' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${l}${u==='#/notifications'&&state.unreadNotifications?`<b class="nav-notif-count">${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a>`; }).join('');
 }
@@ -910,19 +925,16 @@ function bindCommunityPicker(input,preview,initial=[]){
 const SKIND = {product:['La Centrale','#/product/'], property:['Immobilier','#/p/property/'], transport:['Transport','#/p/transport/'], offer:['Communauté','#/p/offer/']};
 async function community() {
   const feed = t => sb.from(t).select('*').eq('status', 'approved').order('created_at', {ascending:false}).limit(30);
-  const mine = t => sb.from(t).select('id,title,status,expires_at,images').eq('user_id', state.me.id).order('created_at', {ascending:false}).limit(20);
-  const [o, s, mo, ms] = await Promise.all([feed('offers'), feed('searches'), mine('offers'), mine('searches')]);
+  const [o, s] = await Promise.all([feed('offers'), feed('searches')]);
   const tab = state.feedTab, list = (tab === 'offer' ? o : s).data || [];
-  const my = [...(mo.data || []).map(x => ({...x, k:'offer'})), ...(ms.data || []).map(x => ({...x, k:'search'}))];
-  const all=[...list,...my];const imageMap=new Map();
+  const all=list;const imageMap=new Map();
   await Promise.all(all.map(async r=>{if(!imageMap.has(r.id))imageMap.set(r.id,await communitySignedImages(r.images||[]));}));
   const card=(r,k)=>`<a class="card" href="#/p/${k}/${r.id}">${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b>${esc(r.title)}</b><br><span class="tag">${esc(r.category || 'Général')}</span><span class="mut">${esc(r.city || '')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description).slice(0, 110)}</p></a>`;
   app.innerHTML = `<div class="row"><h1 style="font-size:1.35rem;margin:4px 0 10px">Communauté</h1><a class="btn community-publish" href="#/publish">＋ Publier</a></div>
   <div class="community-tools"><form id="sf"><input id="sq" type="search" minlength="2" maxlength="80" required placeholder="Rechercher une offre ou un besoin…"><button type="submit">Chercher</button></form>
   <div class="community-tabs"><button class="${tab === 'offer' ? '' : 'alt'}" data-t="offer">Offres</button><button class="${tab === 'search' ? '' : 'alt'}" data-t="search">Besoins</button></div></div>
   <div id="res"></div><div id="feed" class="community-feed">
-  ${list.map(r=>card(r,tab)).join('') || '<p class="card mut">Aucune publication validée pour le moment. Publiez la première.</p>'}
-  <h2>Mes publications</h2>${my.map(x=>`<a class="card" href="#/p/${x.k}/${x.id}">${communityGallery(imageMap.get(x.id),'Photo de ma publication')}<div class="row"><b>${esc(x.title)}</b><span class="tag s">${esc(STATUS[x.status] || x.status)}</span></div></a>`).join('') || '<p class="card mut">Vous n’avez rien publié.</p>'}</div>`;
+  ${list.map(r=>card(r,tab)).join('') || '<p class="card mut">Aucune publication validée pour le moment. Publiez la première.</p>'}</div>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { state.feedTab = b.dataset.t; community(); });
   document.getElementById('sf').onsubmit = async e => { e.preventDefault();
     const t = document.getElementById('sq').value.trim(), res = document.getElementById('res'), fd = document.getElementById('feed');
@@ -1131,9 +1143,9 @@ async function activityHub() {
   app.innerHTML = `<h1>Mes activités</h1>
     <p class="mut" style="margin-top:-8px">Retrouvez vos actions à effectuer, vos échanges et vos résultats commerciaux.</p>
     ${todo.length ? `<h2>À traiter en priorité</h2>${todo.map(([n,l,h]) => `<a class="card row" href="${h}"><span><b>${n}</b> ${l}</span><span class="tag s">Traiter →</span></a>`).join('')}` : `<div class="card"><b>Tout est à jour !</b><p class="mut">Aucune action urgente pour le moment. Continuez à développer votre réseau.</p></div>`}
-    <h2>Mon réseau et mes publications</h2>
+    <h2>Mon réseau</h2>
     <div class="grid">
-      <a class="card stat" href="#/activity/publications"><b>${tot}</b><span class="mut">Mes publications · ${approvedPub} visibles</span></a>
+      <a class="card stat" href="#/activity/publications"><b>${tot}</b><span class="mut">Gérer mes publications · ${approvedPub} visibles</span></a>
       <a class="card stat" href="#/activity/relations?onglet=recues"><b>${reqRecvTotal}</b><span class="mut">Mises en relation reçues</span></a>
       <a class="card stat" href="#/activity/relations?onglet=envoyees"><b>${reqSentTotal}</b><span class="mut">Mises en relation envoyées</span></a>
       <a class="card stat" href="#/activity/relations?onglet=recues&statut=pending"><b>${reqRecvPending}</b><span class="mut">Demandes à répondre</span></a>
@@ -1557,7 +1569,7 @@ async function notifications() {
 // ===== src/pages/opportunities.js =====
 const OKIND = {product:['La Centrale','#/product/'], property:['Immobilier','#/p/property/'], transport:['Transport','#/p/transport/'], offer:['Communauté','#/p/offer/']};
 async function opportunities() {
-  app.innerHTML = `<h1>Opportunités</h1><form id="sf" class="card"><input id="sq" type="search" minlength="2" maxlength="80" required placeholder="Rechercher un produit, une offre, un bien, un transport…"><button class="full">Rechercher</button></form>
+  app.innerHTML = `<h1>Opportunités</h1><div class="opportunity-tools"><form id="sf" class="card"><input id="sq" type="search" minlength="2" maxlength="80" required placeholder="Rechercher un produit, une offre, un bien, un transport…"><button class="full">Rechercher</button></form></div>
   <div id="res"></div><div id="mods"><h2>Explorer</h2><div class="grid">${MODULES.map(m => `<a class="card tile" href="#/${m.status === 'ready' ? m.id : 'm/' + m.id}"><div class="ico">${icon(m.icon)}</div><b>${esc(m.name)}</b>
    ${m.status === 'ready' ? '' : '<br><span class="tag s">En préparation</span>'}<p class="mut">${esc(m.desc)}</p></a>`).join('')}</div></div>`;
   document.getElementById('sf').onsubmit = async e => { e.preventDefault();
@@ -1965,8 +1977,8 @@ async function catalogue() {
     <p class="mut" style="margin:0 0 12px">Recommandez ou revendez sans stock, et gagnez une commission.</p>
     ${ctBanner()}
     <div class="ct-steps"><span><b>1</b> Choisir un produit</span><span><b>2</b> Promouvoir</span><span><b>3</b> Être payé</span></div>
-    <form id="ctf" class="ct-search" role="search"><input id="ctq" type="search" placeholder="Que cherchez-vous ou voulez-vous vendre ?" value="${esc(ctState.q)}" aria-label="Rechercher un produit"><button type="submit" class="ct-search-btn">Rechercher</button></form>
-    <div id="ctcats" class="ct-cats"></div>
+    <div class="ct-tools"><form id="ctf" class="ct-search" role="search"><input id="ctq" type="search" placeholder="Que cherchez-vous ou voulez-vous vendre ?" value="${esc(ctState.q)}" aria-label="Rechercher un produit"><button type="submit" class="ct-search-btn">Rechercher</button></form>
+    <div id="ctcats" class="ct-cats"></div></div>
     <div id="ctlist">${ctLoading()}</div>`;
   await ctLoadAff();
   const list = document.getElementById('ctlist'), cats = document.getElementById('ctcats');
