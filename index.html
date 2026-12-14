@@ -723,16 +723,25 @@ async function loadSession() {
 function authView(onDone){
   nav.hidden=true;topbar.hidden=true;
   app.innerHTML=`<div class="auth"><div class="logo">D</div><h1>DropAffy</h1><p class="mut">Besoin ↔ Réseau ↔ Opportunité</p>
-  <div class="card" style="text-align:center"><h2>Bienvenue sur DropAffy</h2><p class="mut">Connectez-vous ou créez votre compte avec votre compte Google.</p>
-  <button class="full" id="google-login" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 0 0 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.9 29l-6.6 5.1A20 20 0 0 0 24 44Z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2A20 20 0 0 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/></svg>Continuer avec Google</button>
-  <p class="mut" style="font-size:12px;margin:14px 0 0">Aucun mot de passe DropAffy à retenir. Utilisez votre compte Google.</p></div></div>`;
-  document.getElementById('google-login').onclick=async()=>{
-    const btn=document.getElementById('google-login');btn.disabled=true;btn.textContent='Redirection vers Google…';
+  <div class="card" style="text-align:center"><h2>Bienvenue sur DropAffy</h2><p class="mut">Choisissez une option pour accéder à votre compte avec Google.</p>
+  <button class="full" id="google-signup" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 0 0 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.9 29l-6.6 5.1A20 20 0 0 0 24 44Z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2A20 20 0 0 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/></svg>S'inscrire avec Google</button>
+  <button class="full alt" id="google-login" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3A12 12 0 1 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7A20 20 0 0 0 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44a20 20 0 0 0 13.4-5.2l-6.2-5.2A12 12 0 0 1 12.9 29l-6.6 5.1A20 20 0 0 0 24 44Z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2A20 20 0 0 0 44 24c0-1.2-.1-2.3-.4-3.5Z"/></svg>Se connecter avec Google</button>
+  <button class="link" id="google-recovery" type="button" style="background:none;border:0;color:var(--primary);text-decoration:underline;padding:8px">Mot de passe oublié ?</button>
+  <p class="mut" style="font-size:12px;margin:10px 0 0">DropAffy n'utilise aucun mot de passe. La récupération d'accès se fait auprès de Google.</p></div></div>`;
+  const startGoogle=async(label)=>{
+    const buttons=[document.getElementById('google-signup'),document.getElementById('google-login')];
+    buttons.forEach(b=>{b.disabled=true;b.textContent='Redirection vers Google…';});
     try{
       const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
       if(error)throw error;
-    }catch(err){btn.disabled=false;btn.textContent='Continuer avec Google';toast(err?.message||'Connexion Google impossible. Réessayez.');}
+    }catch(err){
+      buttons.forEach((b,i)=>{b.disabled=false;b.textContent=i===0?"S'inscrire avec Google":'Se connecter avec Google';});
+      toast(err?.message||'Connexion Google impossible. Réessayez.');
+    }
   };
+  document.getElementById('google-signup').onclick=()=>startGoogle('signup');
+  document.getElementById('google-login').onclick=()=>startGoogle('login');
+  document.getElementById('google-recovery').onclick=()=>{location.href='https://accounts.google.com/signin/recovery';};
 }
 
 // ===== src/pages/home.js (allégé) =====
