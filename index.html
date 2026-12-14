@@ -1846,24 +1846,25 @@ async function adminSupport(id) {
 }
 
 // ===== src/pages/admin.js =====
-let adminTab='todo', adminQ='';
+let adminTab='todo', adminQ='', adminMemberFilter='pending';
 async function admin(){
-  const [o,s,m,l,pr,tr,wd,tf,fq,sup,prod]=await Promise.all([sb.from('offers').select('*').eq('status','pending'),sb.from('searches').select('*').eq('status','pending'),
-    sb.from('profiles').select('id,full_name,phone,account_status').order('created_at',{ascending:false}).limit(200),sb.from('admin_logs').select('*').order('created_at',{ascending:false}).limit(30),sb.from('properties').select('*').eq('status','pending'),sb.from('transport_requests').select('*').eq('status','pending'),sb.from('withdrawal_requests').select('*,profiles!withdrawal_requests_user_id_fkey(full_name)').eq('status','pending').order('created_at'),sb.from('tarifs').select('code,amount'),sb.rpc('finance_sales_queue'),sb.from('suppliers').select('id,display_name,category,city,created_by,created_at').eq('approval_status','pending').order('created_at',{ascending:true}),sb.from('products').select('id,supplier_id,title,description,category,price,commission,availability,status,created_by,created_at,image_url,review_note,suppliers(display_name)').eq('status','pending').order('created_at',{ascending:true})]);
+  const [o,s,m,pm,l,pr,tr,wd,tf,fq,sup,prod]=await Promise.all([sb.from('offers').select('*').eq('status','pending'),sb.from('searches').select('*').eq('status','pending'),
+    sb.from('profiles').select('id,full_name,phone,avatar_url,city,country,bio,professional_title,account_status,created_at').order('created_at',{ascending:false}).limit(200),sb.from('profiles').select('id,full_name,phone,avatar_url,city,country,bio,professional_title,account_status,created_at',{count:'exact'}).eq('account_status','pending').order('created_at',{ascending:true}).limit(200),sb.from('admin_logs').select('*').order('created_at',{ascending:false}).limit(30),sb.from('properties').select('*').eq('status','pending'),sb.from('transport_requests').select('*').eq('status','pending'),sb.from('withdrawal_requests').select('*,profiles!withdrawal_requests_user_id_fkey(full_name)').eq('status','pending').order('created_at'),sb.from('tarifs').select('code,amount'),sb.rpc('finance_sales_queue'),sb.from('suppliers').select('id,display_name,category,city,created_by,created_at').eq('approval_status','pending').order('created_at',{ascending:true}),sb.from('products').select('id,supplier_id,title,description,category,price,commission,availability,status,created_by,created_at,image_url,review_note,suppliers(display_name)').eq('status','pending').order('created_at',{ascending:true})]);
   const FQ=fq.data||{};
   const TF=Object.fromEntries((tf.data||[]).map(t=>[t.code,t.amount]));
   const P=[...(o.data||[]).map(x=>({...x,k:'offer'})),...(s.data||[]).map(x=>({...x,k:'search'})),...(pr.data||[]).map(x=>({...x,k:'property'})),...(tr.data||[]).map(x=>({...x,k:'transport'}))];
   const byId=a=>Object.fromEntries((a||[]).map(x=>[x.id,x]));
-  const WD=byId(wd.data),PAY=byId(FQ.to_pay),VAL=byId(FQ.to_validate),PO=byId(FQ.payouts),RF=byId(FQ.refunds),MB=byId(m.data);
+  const WD=byId(wd.data),PAY=byId(FQ.to_pay),VAL=byId(FQ.to_validate),PO=byId(FQ.payouts),RF=byId(FQ.refunds),pendingMembers=pm.data||[],MB=byId([...(m.data||[]),...pendingMembers]);
+  const pendingCount=pm.count??pendingMembers.length;
   const PUB=Object.fromEntries(P.map(x=>[x.k+':'+x.id,x]));
   const ids=[...new Set((l.data||[]).map(x=>x.admin_id).filter(Boolean))];
   const nm=ids.length?Object.fromEntries((((await sb.from('profiles').select('id,full_name').in('id',ids)).data)||[]).map(x=>[x.id,x.full_name])):{};
   const nTodo=P.length+(FQ.to_validate||[]).length+(sup.data||[]).length+(prod.data||[]).length, nMoney=(wd.data||[]).length+(FQ.to_pay||[]).length+(FQ.payouts||[]).length+(FQ.refunds||[]).length;
   const sec=(t,a,f)=>`<h2>${t} (${(a||[]).length})</h2>`+((a||[]).map(f).join('')||'<p class="card mut">Rien à traiter.</p>');
   const memberList=()=>{const t=adminQ.trim().toLowerCase(),tn=t.replace(/\s/g,'');
-    const L=(m.data||[]).filter(x=>!t||(x.full_name||'').toLowerCase().includes(t)||(x.phone||'').replace(/\s/g,'').includes(tn));
-    return `<p class="mut">${L.length} membre(s)${(m.data||[]).length>=200?' · limité aux 200 derniers inscrits':''}</p>`+(L.map(x=>`<div class="card"><div class="row"><b>${esc(x.full_name)}</b><span class="act-status ${x.account_status==='active'?'fulfilled':'rejected'}">${x.account_status==='active'?'Actif':esc(x.account_status)}</span></div><span class="mut">${esc(x.phone||'')}</span><br>
-   <button class="alt" data-cr="${x.id}">Créditer</button><button class="alt" data-amb="${x.id}">Rendre ambassadeur</button><button class="alt" data-su="${x.id}" data-s="${x.account_status==='active'?'suspended':'active'}">${x.account_status==='active'?'Suspendre':'Réactiver'}</button></div>`).join('')||'<p class="card mut">Aucun membre trouvé.</p>');};
+    const base=adminMemberFilter==='all'?(m.data||[]):pendingMembers;
+    const L=base.filter(x=>!t||(x.full_name||'').toLowerCase().includes(t)||(x.phone||'').replace(/\s/g,'').includes(tn)||(x.city||'').toLowerCase().includes(t));
+    return `<p class="mut">${L.length} membre(s)${adminMemberFilter==='pending'&&pendingCount>pendingMembers.length?' · affichage limité aux 200 plus anciennes inscriptions en attente':adminMemberFilter==='all'&&(m.data||[]).length>=200?' · liste limitée aux 200 derniers inscrits':''}</p>`+(L.map(x=>x.account_status==='pending'?`<div class="card"><div class="row"><b>${esc(x.full_name||'Nom non renseigné')}</b><span class="act-status pending">À valider</span></div><p class="mut">${esc(x.professional_title||'Fonction non précisée')} · ${esc(x.phone||'Téléphone non renseigné')}<br>${esc([x.city,x.country].filter(Boolean).join(' · ')||'Localisation non renseignée')}<br>Inscription : ${dt(x.created_at)}</p>${x.bio?`<p>${esc(x.bio)}</p>`:''}<div class="row"><button data-member-review="approved" data-i="${x.id}">Approuver</button><button class="bad" data-member-review="rejected" data-i="${x.id}">Refuser</button></div></div>`:`<div class="card"><div class="row"><b>${esc(x.full_name||'Nom non renseigné')}</b><span class="act-status ${x.account_status==='active'?'fulfilled':'rejected'}">${x.account_status==='active'?'Actif':esc(x.account_status)}</span></div><span class="mut">${esc(x.phone||'')}${x.city?' · '+esc(x.city):''}</span><br><button class="alt" data-cr="${x.id}">Créditer</button><button class="alt" data-amb="${x.id}">Rendre ambassadeur</button><button class="alt" data-su="${x.id}" data-s="${x.account_status==='active'?'suspended':'active'}">${x.account_status==='active'?'Suspendre':'Réactiver'}</button></div>`).join('')||'<p class="card mut">Aucun membre dans cette liste.</p>');};
   const logItem=x=>{const d=x.details&&typeof x.details==='object'?Object.entries(x.details).filter(([,v])=>['string','number','boolean'].includes(typeof v)).slice(0,3).map(([k,v])=>`${esc(k)} : ${esc(v)}`).join(' · '):'';
     return `<div class="card"><b>${esc(String(x.action||'').replace(/_/g,' '))}</b><br><span class="mut">${dt(x.created_at)}${nm[x.admin_id]?' · '+esc(nm[x.admin_id]):''}${x.target_type?' · '+esc(x.target_type):''}</span>${d?`<br><span class="mut">${d}</span>`:''}</div>`;};
   const body={
@@ -1877,18 +1878,35 @@ async function admin(){
      +sec('Paiements clients à enregistrer',FQ.to_pay,x=>`<div class="card"><b>${esc(x.title)}</b> × ${x.quantity}<br><span class="mut">${fcfa(x.amount)} · ${esc(x.customer)} · ${dt(x.created_at)}</span><br><button data-pay="${x.id}" data-amt="${x.amount}">Enregistrer le paiement</button></div>`)
      +sec('Versements fournisseurs à effectuer',FQ.payouts,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="mut">${esc(x.supplier||'Fournisseur')} · ${dt(x.created_at)}</span><br><button data-po="${x.id}">Marquer payé</button></div>`)
      +sec('Remboursements clients à effectuer',FQ.refunds,x=>`<div class="card"><b>${fcfa(x.amount)}</b> <span class="mut">${esc(x.title)} · ${esc(x.customer)} · ${esc(x.reason||'')}</span><br><button data-rf="${x.id}">Marquer remboursé</button></div>`),
-    members:()=>`<input id="mq" type="search" placeholder="Rechercher un membre (nom ou téléphone)" value="${esc(adminQ)}" aria-label="Rechercher un membre"><div id="mlist">${memberList()}</div>`,
+    members:()=>`<div class="act-subtabs"><button data-member-filter="pending" class="${adminMemberFilter==='pending'?'':'alt'}">Inscriptions en attente (${pendingCount})</button><button data-member-filter="all" class="${adminMemberFilter==='all'?'':'alt'}">Tous les membres</button></div><input id="mq" type="search" placeholder="Rechercher par nom, téléphone ou ville" value="${esc(adminQ)}" aria-label="Rechercher un membre"><div id="mlist">${memberList()}</div>`,
     log:()=>`<h2>Journal (${(l.data||[]).length})</h2>`+((l.data||[]).map(logItem).join('')||'<p class="card mut">Journal vide.</p>')
   };
   const draw=()=>{
-    const tabs=[['todo','À valider',nTodo],['money','Argent',nMoney],['members','Membres',0],['log','Journal',0]];
-    app.innerHTML=`<a href="#/profile">← Profil</a><h1>Administration</h1>
+    const tabs=[['todo','À valider',nTodo],['money','Argent',nMoney],['members','Membres',pendingCount],['log','Journal',0]];
+    app.innerHTML=`<a href="#/profile">← Profil</a><h1>Administration</h1><button class="full ${pendingMembers.length?'':'alt'}" data-t="members">Inscriptions en attente : ${pendingCount} · Examiner les nouveaux membres</button>
     <div class="grid" style="margin-bottom:12px"><a class="card" href="#/admin/centrale"><b>La Centrale</b><br><span class="mut">Fournisseurs, produits et validations</span></a><a class="card" href="#/admin/finance"><b>Pilotage financier</b><br><span class="mut">Commissions, charges, réserve</span></a><a class="card" href="#/admin/support"><b>Assistance membres</b><br><span class="mut">Consulter et répondre à tous les tickets</span></a></div>
     <div class="act-subtabs">${tabs.map(([k,t,n])=>`<button class="${adminTab===k?'':'alt'}" data-t="${k}">${t}${n?` (${n})`:''}</button>`).join('')}</div>${body[adminTab]()}`;
     wire();
   };
   const wire=()=>{
-  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.t;draw()});
+  app.querySelectorAll('[data-member-review]').forEach(b=>b.onclick=async()=>{
+    const x=MB[b.dataset.i]||{}, approve=b.dataset.memberReview==='approved';
+    if(approve){
+      if(!await askConfirm(`Approuver l’inscription de ${x.full_name||'ce membre'} ? Son compte deviendra actif et pourra accéder aux fonctions autorisées.`,{title:'Valider cette inscription',ok:'Approuver'}))return;
+    }else{
+      const reason=await askText(`Motif du refus de l’inscription de ${x.full_name||'ce membre'} ?`,{title:'Refuser cette inscription',ok:'Refuser',danger:true});
+      if(!reason)return;
+      b.disabled=true;
+      try{await q(sb.rpc('admin_set_account_status',{p_user_id:b.dataset.i,p_new_status:'suspended',p_reason:reason}));toast('Inscription refusée : compte suspendu et action inscrite au journal.');admin();}
+      catch(err){b.disabled=false;toast(err?.message||'Impossible de refuser cette inscription.');}
+      return;
+    }
+    b.disabled=true;
+    try{await q(sb.rpc('admin_set_account_status',{p_user_id:b.dataset.i,p_new_status:'active',p_reason:'Inscription approuvée par l’administration DropAffy.'}));toast('Inscription approuvée. Le compte est maintenant actif.');admin();}
+    catch(err){b.disabled=false;toast(err?.message||'Impossible d’approuver cette inscription.');}
+  });
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{adminTab=b.dataset.t;adminMemberFilter='pending';draw()});
+  app.querySelectorAll('[data-member-filter]').forEach(b=>b.onclick=()=>{adminMemberFilter=b.dataset.memberFilter;draw()});
   const mq=document.getElementById('mq');if(mq)mq.oninput=()=>{adminQ=mq.value;document.getElementById('mlist').innerHTML=memberList();wire()};
   app.querySelectorAll('[data-product-review]').forEach(b=>b.onclick=async()=>{const decision=b.dataset.productReview;let reason=null;const item=(prod.data||[]).find(x=>x.id===b.dataset.i);if(decision==='rejected'){reason=await askText(`Motif du refus de « ${item?.title||'ce produit'} » ?`,{title:'Refuser le produit',ok:'Confirmer le refus',danger:true});if(!reason)return;}else{const warning=/produit de test|fictif|indicatif/i.test(item?.description||'')||!item?.image_url;if(!await askConfirm(`Confirmer la validation de « ${item?.title||'ce produit'} » ?${warning?' ATTENTION : ce produit comporte des données de test et/ou aucune photo. Vérifiez impérativement le prix, la commission, la disponibilité et les informations réelles avant publication.':''}`,{title:'Valider le produit',ok:'Valider et publier'}))return;}b.disabled=true;try{await q(sb.rpc('admin_review_product',{p_id:b.dataset.i,p_decision:decision,p_reason:reason}));toast(decision==='active'?'Produit validé et publié dans La Centrale.':'Produit refusé.');admin();}catch(err){b.disabled=false;toast(err?.message||'Impossible de traiter ce produit.');}});
   app.querySelectorAll('[data-supplier-review]').forEach(b=>b.onclick=async()=>{const decision=b.dataset.supplierReview;let reason=null;
