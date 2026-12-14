@@ -1062,7 +1062,32 @@ async function detail(type, id) {
       toast('Demande envoyée.'); location.hash = '#/activity'; } catch (_) {} };
 }
 
-// ===== src/pages/contacts.js =====
+// ===== src/pages/contacts.js + messagerie interne =====
+async function openMemberConversation(peerId, contactId){
+  if(!state.me?.id || !peerId || peerId===state.me.id) return;
+  const [a,b]=[state.me.id,peerId].sort();
+  try{
+    let found=await sb.from('conversations').select('id').eq('user_a',a).eq('user_b',b).order('created_at',{ascending:false}).limit(1).maybeSingle();
+    if(found.error) throw found.error;
+    let id=found.data?.id;
+    if(!id){
+      let source={related_source_type:null,related_source_id:null};
+      if(contactId){
+        const linked=await sb.from('contact_requests').select('source_type,source_id').eq('status','accepted')
+          .or(`and(requester_id.eq.${state.me.id},recipient_id.eq.${peerId}),and(requester_id.eq.${peerId},recipient_id.eq.${state.me.id})`)
+          .order('created_at',{ascending:false}).limit(1).maybeSingle();
+        if(linked.error) throw linked.error;
+        if(linked.data?.source_id) source={related_source_type:linked.data.source_type,related_source_id:linked.data.source_id};
+      }
+      const created=await q(sb.from('conversations').insert({user_a:a,user_b:b,created_by:state.me.id,...source}).select('id').single());
+      id=created.id;
+    }
+    location.hash='#/m/'+id;
+  }catch(e){
+    console.error('openMemberConversation',e);
+    toast(e?.message?.includes('Limite atteinte')?'Limite de 5 conversations atteinte pour cette publication.':'Impossible d’ouvrir la conversation. Réessayez.');
+  }
+}
 async function contacts(){
   const cs=await q(sb.from('contacts').select('*').order('created_at',{ascending:false}));
   const rows=await Promise.all(cs.map(async c=>{
@@ -1073,13 +1098,47 @@ async function contacts(){
     return {id:c.id,other,created_at:c.created_at,details:d};
   }));
   const valid=rows.filter(Boolean);
-  app.innerHTML=`<h1>Mes contacts</h1><p class="mut">Les identités des membres restent confidentielles. Les coordonnées autorisées sont accessibles selon la validité de la publication.</p>`+
+  app.innerHTML=`<h1>Mes contacts</h1><p class="mut">Échangez d’abord dans la messagerie DropAffy. Les coordonnées autorisées restent accessibles selon la validité de la publication.</p>`+
     (valid.map((x,i)=>{const d=x.details;return `<article class="card" id="contact-${esc(x.id)}"><div class="row"><b>Contact DropAffy ${i+1}</b><span class="act-status accepted">Confirmé</span></div>
       <p class="mut">Mise en relation du ${dt(x.created_at)}</p>
       ${d.professional_title?`<p>${esc(d.professional_title)}</p>`:''}${d.city?`<p class="mut">${esc(d.city)}</p>`:''}
-      ${d.phone?`<div class="row" style="gap:8px"><a class="btn" href="tel:${esc(d.phone)}">Appeler</a><a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(String(d.phone).replace(/\D/g,''))}">WhatsApp</a></div>`:''}
+      <button class="full" data-chat="${esc(x.other)}" data-contact="${esc(x.id)}">${icon('chat')} Écrire un message</button>
+      ${d.phone?`<div class="row" style="gap:8px"><a class="btn alt" href="tel:${esc(d.phone)}">Appeler</a><a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(String(d.phone).replace(/\D/g,''))}">WhatsApp</a></div>`:''}
     </article>`}).join('')||'<p class="card mut">Vos mises en relation validées apparaîtront ici sous une identité confidentielle.</p>');
+  app.querySelectorAll('[data-chat]').forEach(b=>b.onclick=()=>openMemberConversation(b.dataset.chat,b.dataset.contact));
   const params=new URLSearchParams((location.hash.split('?')[1]||''));const focus=params.get('contact');if(focus){const el=document.getElementById('contact-'+focus);if(el)el.scrollIntoView({behavior:'smooth',block:'center'});}
+}
+async function messenger(id){
+  if(!id){
+    const rows=await q(sb.rpc('list_my_conversation_peers'));
+    app.innerHTML=`<a class="act-crumb" href="#/contacts">← Mes contacts</a><h1>Messagerie</h1><p class="mut">Vos échanges internes avec les membres de DropAffy.</p>`+
+      ((rows||[]).map(c=>`<a class="card ${Number(c.unread_messages)>0?'unread':''}" style="text-decoration:none;color:inherit" href="#/m/${esc(c.conversation_id)}"><div class="row"><b>${esc(c.peer_name||'Membre DropAffy')}</b>${Number(c.unread_messages)>0?`<span class="tag s">${Number(c.unread_messages)} non lu(s)</span>`:''}</div><p class="mut">${esc(c.peer_title||'Membre de la communauté')}</p><div class="row"><span class="mut">${Number(c.total_messages)||0} message(s) échangé(s)</span><span class="mut">${Number(c.peer_publications)||0} publication(s)</span></div></a>`).join('')||'<p class="card mut">Aucune conversation pour le moment. Ouvrez un contact confirmé pour commencer un échange.</p>');
+    return;
+  }
+  const convo=await q(sb.from('conversations').select('id,user_a,user_b,status').eq('id',id).maybeSingle());
+  if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){app.innerHTML='<a href="#/m">← Messagerie</a><p class="card">Conversation introuvable ou accès refusé.</p>';return;}
+  const peer=convo.user_a===state.me.id?convo.user_b:convo.user_a;
+  await q(sb.rpc('mark_conversation_read',{p_conversation_id:id}));
+  const [peerRows,messages]=await Promise.all([
+    q(sb.rpc('list_my_conversation_peers')),
+    q(sb.from('messages').select('id,sender_id,content,created_at,moderation_status').eq('conversation_id',id).order('created_at',{ascending:true}).limit(200))
+  ]);
+  const peerInfo=(peerRows||[]).find(x=>x.conversation_id===id)||{};
+  const name=peerInfo.peer_name||'Membre DropAffy';
+  app.innerHTML=`<a class="act-crumb" href="#/m">← Toutes les conversations</a><div class="row"><div><h1 style="margin-bottom:2px">${esc(name)}</h1><p class="mut" style="margin:0">${esc(peerInfo.peer_title||'Membre de la communauté')}</p></div><span class="tag">${Number(peerInfo.total_messages)||0} message(s) au total</span></div>
+    <div class="card mut">Restez dans la messagerie DropAffy. Le partage de coordonnées directes ou de rendez-vous est soumis à la modération.</div>
+    <div class="msg-list" id="member-msg-list">${messages.map(m=>`<div class="msg-b ${m.sender_id===state.me.id?'mine':''}"><div>${esc(m.content).replace(/\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>
+    ${convo.status==='active'?`<form id="member-msg-form"><label for="member-msg-text">Votre message</label><textarea id="member-msg-text" rows="3" maxlength="3000" placeholder="Écrivez votre message…" required></textarea><button class="full" id="member-msg-send">Envoyer</button></form>`:'<p class="card mut">Cette conversation est fermée.</p>'}`;
+  const list=document.getElementById('member-msg-list');if(list)list.scrollTop=list.scrollHeight;
+  const form=document.getElementById('member-msg-form');if(form)form.onsubmit=async e=>{
+    e.preventDefault();const btn=document.getElementById('member-msg-send'),field=document.getElementById('member-msg-text'),content=field.value.trim();if(!content)return;
+    btn.disabled=true;btn.textContent='Envoi…';
+    try{const result=await q(sb.rpc('send_message',{p_conversation_id:id,p_content:content}));
+      if(result?.status==='blocked'){toast('Message bloqué : les coordonnées ou tentatives de contact direct ne sont pas autorisées ici.');}
+      else {toast('Message envoyé.');}
+      await messenger(id);
+    }catch(err){console.error('send_message',err);btn.disabled=false;btn.textContent='Envoyer';}
+  };
 }
 
 /* =========================================================================
@@ -2287,7 +2346,7 @@ async function discover(){app.innerHTML=`<a href="#/">← Accueil</a><h1>Compren
 function waitingPage(){nav.hidden=true;topbar.hidden=false;topbar.innerHTML=`<span class="mark">D</span><b>DropAffy</b><a class="top-action" href="#/support" title="Assistance">${icon('info')} Assistance</a>`;app.innerHTML=`<div class="card hero"><small>Inscription reçue</small><h1>Bienvenue dans DropAffy</h1><p>Votre demande d’adhésion est en attente de validation par l’administration.</p><span class="tag s">Compte en attente</span></div><div class="card"><h2>En attendant, découvrez DropAffy</h2><p>DropAffy est un réseau commercial digital fondé sur le principe :</p><h2 style="text-align:center">BESOIN ↔ RÉSEAU ↔ OPPORTUNITÉ</h2><p>Les membres partagent des besoins et des offres, créent des relations et contribuent à faire naître des opportunités commerciales.</p><p><b>La Communauté :</b> consulter les offres et besoins du réseau.</p><p><b>La Centrale :</b> découvrir des produits et des possibilités de revente.</p><p><b>Les fournisseurs :</b> proposer des fiches et offres soumises au contrôle de l’administration.</p><p><b>Les activités :</b> suivre publications, mises en relation et ventes.</p><p><b>Le portefeuille :</b> suivre les gains et les conditions de retrait.</p></div><div class="card"><h2>Besoin d’aide ?</h2><p class="mut">Notre équipe peut vous accompagner pendant la validation.</p><a class="btn full" href="#/support">Contacter l’assistance</a><a class="btn alt full" href="#/discover">Comprendre et découvrir DropAffy</a><button class="alt full" id="wait-out">Se déconnecter</button></div>`;document.getElementById('wait-out').onclick=()=>sb.auth.signOut();}
 
 // ===== src/main.js =====
-const ROUTES = {'':home, discover, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile, support:supportMember,
+const ROUTES = {'':home, discover, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile, support:supportMember, m:messenger,
   admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
 
 async function centraleSupplier(sid) { return catalogue(); }
