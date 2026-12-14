@@ -2221,7 +2221,7 @@ async function route() {
   clearInterval(supportPoll); supportPoll = null;
   const my = ++rid;
   if (!state.me) { if (my === rid) authView(boot); return; }
-  if(!state.isAdmin && state.accountStatus==='pending'){ if(location.hash==='#/support'||location.hash.startsWith('#/support/')){setNav();}else{waitingPage();return;} }
+  if(!state.isAdmin && state.accountStatus==='pending'){ if(location.hash==='#/support'||location.hash.startsWith('#/support/')||location.hash==='#/discover'){setNav();}else{waitingPage();return;} }
   if(!state.isAdmin && state.accountStatus && state.accountStatus!=='active' && state.accountStatus!=='pending'){nav.hidden=true;topbar.hidden=false;app.innerHTML='<div class="card"><h1>Compte suspendu</h1><p>Votre compte ne peut pas accéder à la plateforme. Contactez l’assistance pour obtenir des informations.</p><a class="btn full" href="#/support">Contacter l’assistance</a></div>';return;}
   if(location.hash==='#/waiting' && state.accountStatus==='active'){location.hash='#/';return;}
   setNav();
