@@ -379,6 +379,9 @@ body.community-view main{padding-top:12px}
 .community-kind.is-need{background:#E8F0FF;color:#245DB5}
 .community-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
 .community-publication{display:block;text-decoration:none;color:inherit}
+.community-message-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:auto;max-width:100%;margin:9px 0 0;padding:8px 12px;border-radius:10px;font-size:.78rem;line-height:1.2;box-shadow:none}
+.community-message-btn svg{display:block;width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
 
 @media(min-width:900px){.top.community-top{padding-left:288px;padding-right:24px}.community-tools{top:56px}}
 
@@ -980,7 +983,7 @@ async function community() {
   const list=merged.filter(r=>tab==='all'||r._kind===tab);
   const imageMap=new Map();
   await Promise.all(list.map(async r=>{if(!imageMap.has(r.id))imageMap.set(r.id,await communitySignedImages(r.images||[]));}));
-  const card=r=>{const isOffer=r._kind==='offer';return `<article class="card community-publication"><a class="community-publication-link" style="display:block;color:inherit;text-decoration:none" href="#/p/${r._kind}/${r.id}"><div class="community-card-top"><span class="community-kind ${isOffer?'is-offer':'is-need'}">${isOffer?'● OFFRE':'● BESOIN'}</span><span class="mut">${esc(r.city||'Commune non précisée')}</span></div>${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b>${esc(r.title)}</b><br><span class="tag">${esc(r.category||'Général')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description).slice(0,110)}</p></a>${r.user_id!==state.me.id?`<button class="full" type="button" data-community-chat="${esc(r.user_id)}" data-source-type="${r._kind}" data-source-id="${esc(r.id)}">${icon('chat')} Envoyer un message</button>`:''}</article>`;};
+  const card=r=>{const isOffer=r._kind==='offer';return `<article class="card community-publication"><a class="community-publication-link" style="display:block;color:inherit;text-decoration:none" href="#/p/${r._kind}/${r.id}"><div class="community-card-top"><span class="community-kind ${isOffer?'is-offer':'is-need'}">${isOffer?'● OFFRE':'● BESOIN'}</span><span class="mut">${esc(r.city||'Commune non précisée')}</span></div>${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b>${esc(r.title)}</b><br><span class="tag">${esc(r.category||'Général')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description).slice(0,110)}</p></a>${r.user_id!==state.me.id?`<button class="community-message-btn" type="button" data-community-chat="${esc(r.user_id)}" data-source-type="${r._kind}" data-source-id="${esc(r.id)}">${icon('chat')} Envoyer un message</button>`:''}</article>`;};
   app.innerHTML = `<div class="row"><h1 style="font-size:1.35rem;margin:4px 0 10px">Communauté</h1><a class="btn community-publish" href="#/publish">＋ Publier</a></div>
   <div class="community-tools"><form id="sf"><input id="sq" type="search" minlength="2" maxlength="80" required placeholder="Rechercher une offre ou un besoin…"><button type="submit">Chercher</button></form>
   <div class="community-tabs"><button class="${tab==='all'?'':'alt'}" data-t="all">Tout</button><button class="${tab==='offer'?'':'alt'}" data-t="offer">Offres</button><button class="${tab==='search'?'':'alt'}" data-t="search">Besoins</button></div></div>
@@ -1063,7 +1066,7 @@ async function detail(type, id) {
       ${(r.images||[]).length?`<p class="mut">Photos actuelles — décochez celles à retirer.</p><div class="image-picks">${detailImages.map((im,i)=>`<label class="image-pick"><img src="${esc(im.url)}" alt="Photo actuelle ${i+1}"><small><input type="checkbox" name="keep-image" value="${esc(im.path)}" checked style="width:auto;margin:0 6px 0 0">Conserver</small></label>`).join('')}</div>`:''}
       <label>Ajouter des photos (2 maximum au total)<input id="edit-community-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="edit-community-images-preview" class="image-picks"></div>
       <button class="full">Enregistrer les modifications</button><button type="button" class="alt full" id="pub-edit-cancel">Annuler</button><p class="mut">Une modification soumise renvoie la publication en validation administrative.</p></form>
-    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Vous pouvez envoyer jusqu’à 5 messages au total dans cette conversation. La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="full" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
+    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Vous pouvez envoyer jusqu’à 5 messages au total dans cette conversation. La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="community-message-btn" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
   <form id="cr" class="card"><label>Ou demander directement une mise en contact<textarea id="m" rows="3" placeholder="Message facultatif"></textarea></label>
   <button class="alt full">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
   if(mine){
@@ -2390,7 +2393,7 @@ function waitingPage(){nav.hidden=true;topbar.hidden=false;topbar.innerHTML=`<sp
 
 // ===== src/main.js =====
 const ROUTES = {'':home, discover, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile, support:supportMember, m:messenger,
-  admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
+  admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, centrale:centraleRoot, product, immobilier, transport, seller};
 
 async function centraleSupplier(sid) { return catalogue(); }
 
