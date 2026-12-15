@@ -371,6 +371,15 @@ body.community-view main{padding-top:12px}
 .community-feed .community-gallery img{border-radius:10px}
 .community-feed .mut{font-size:.8rem}
 .community-publish{padding:8px 11px!important;font-size:.78rem!important;border-radius:10px!important;box-shadow:none!important}
+
+.community-tabs button{font-size:.78rem;font-weight:700}
+.community-legend{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+.community-kind{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:999px;font-size:.68rem;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+.community-kind.is-offer{background:#E5F7EC;color:#087B46}
+.community-kind.is-need{background:#E8F0FF;color:#245DB5}
+.community-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.community-publication{display:block;text-decoration:none;color:inherit}
+
 @media(min-width:900px){.top.community-top{padding-left:288px;padding-right:24px}.community-tools{top:56px}}
 
 /* En-tête global persistant sur toute la plateforme */
@@ -462,7 +471,7 @@ const MODULES = [
 const STATUS = {pending:'En attente', approved:'Publiée', rejected:'Refusée', expired:'Expirée', fulfilled:'Satisfaite'};
 
 // ===== src/contexts/state.js =====
-const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedTab:'offer', unreadNotifications:0, accountStatus:null, profileReviewStatus:'incomplete', profileReviewNote:null};
+const state = {me:null, isAdmin:false, isAmbassador:false, supportCats:[], feedTab:'all', unreadNotifications:0, accountStatus:null, profileReviewStatus:'incomplete', profileReviewNote:null};
 
 // ===== src/utils/format.js =====
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -963,15 +972,21 @@ const SKIND = {product:['La Centrale','#/product/'], property:['Immobilier','#/p
 async function community() {
   const feed = t => sb.from(t).select('*').eq('status', 'approved').order('created_at', {ascending:false}).limit(30);
   const [o, s] = await Promise.all([feed('offers'), feed('searches')]);
-  const tab = state.feedTab, list = (tab === 'offer' ? o : s).data || [];
-  const all=list;const imageMap=new Map();
-  await Promise.all(all.map(async r=>{if(!imageMap.has(r.id))imageMap.set(r.id,await communitySignedImages(r.images||[]));}));
-  const card=(r,k)=>`<a class="card" href="#/p/${k}/${r.id}">${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b>${esc(r.title)}</b><br><span class="tag">${esc(r.category || 'Général')}</span><span class="mut">${esc(r.city || '')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description).slice(0, 110)}</p></a>`;
+  if(o.error)throw o.error;if(s.error)throw s.error;
+  const tab = ['all','offer','search'].includes(state.feedTab) ? state.feedTab : 'all';
+  const offers=(o.data||[]).map(r=>({...r,_kind:'offer'}));
+  const needs=(s.data||[]).map(r=>({...r,_kind:'search'}));
+  const merged=[...offers,...needs].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+  const list=merged.filter(r=>tab==='all'||r._kind===tab);
+  const imageMap=new Map();
+  await Promise.all(list.map(async r=>{if(!imageMap.has(r.id))imageMap.set(r.id,await communitySignedImages(r.images||[]));}));
+  const card=r=>{const isOffer=r._kind==='offer';return `<a class="card community-publication" href="#/p/${r._kind}/${r.id}"><div class="community-card-top"><span class="community-kind ${isOffer?'is-offer':'is-need'}">${isOffer?'● OFFRE':'● BESOIN'}</span><span class="mut">${esc(r.city||'Commune non précisée')}</span></div>${communityGallery(imageMap.get(r.id),'Photo de la publication')}<b>${esc(r.title)}</b><br><span class="tag">${esc(r.category||'Général')}</span><p class="mut" style="margin:6px 0 0">${esc(r.description).slice(0,110)}</p></a>`;};
   app.innerHTML = `<div class="row"><h1 style="font-size:1.35rem;margin:4px 0 10px">Communauté</h1><a class="btn community-publish" href="#/publish">＋ Publier</a></div>
   <div class="community-tools"><form id="sf"><input id="sq" type="search" minlength="2" maxlength="80" required placeholder="Rechercher une offre ou un besoin…"><button type="submit">Chercher</button></form>
-  <div class="community-tabs"><button class="${tab === 'offer' ? '' : 'alt'}" data-t="offer">Offres</button><button class="${tab === 'search' ? '' : 'alt'}" data-t="search">Besoins</button></div></div>
+  <div class="community-tabs"><button class="${tab==='all'?'':'alt'}" data-t="all">Tout</button><button class="${tab==='offer'?'':'alt'}" data-t="offer">Offres</button><button class="${tab==='search'?'':'alt'}" data-t="search">Besoins</button></div></div>
+  <div class="community-legend"><span class="community-kind is-offer">● OFFRE</span><span class="community-kind is-need">● BESOIN</span></div>
   <div id="res"></div><div id="feed" class="community-feed">
-  ${list.map(r=>card(r,tab)).join('') || '<p class="card mut">Aucune publication validée pour le moment. Publiez la première.</p>'}</div>`;
+  ${list.map(card).join('') || '<p class="card mut">Aucune publication validée dans cette sélection pour le moment. Vous pouvez publier la première.</p>'}</div>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { state.feedTab = b.dataset.t; community(); });
   document.getElementById('sf').onsubmit = async e => { e.preventDefault();
     const t = document.getElementById('sq').value.trim(), res = document.getElementById('res'), fd = document.getElementById('feed');
@@ -1047,8 +1062,9 @@ async function detail(type, id) {
       ${(r.images||[]).length?`<p class="mut">Photos actuelles — décochez celles à retirer.</p><div class="image-picks">${detailImages.map((im,i)=>`<label class="image-pick"><img src="${esc(im.url)}" alt="Photo actuelle ${i+1}"><small><input type="checkbox" name="keep-image" value="${esc(im.path)}" checked style="width:auto;margin:0 6px 0 0">Conserver</small></label>`).join('')}</div>`:''}
       <label>Ajouter des photos (2 maximum au total)<input id="edit-community-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="edit-community-images-preview" class="image-picks"></div>
       <button class="full">Enregistrer les modifications</button><button type="button" class="alt full" id="pub-edit-cancel">Annuler</button><p class="mut">Une modification soumise renvoie la publication en validation administrative.</p></form>
-    </section>` : `<form id="cr" class="card"><label>Message (facultatif)<textarea id="m" rows="3"></textarea></label>
-  <button class="full">Demander une mise en relation</button><p class="mut">Vous ne payez rien. Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
+    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Vous pouvez envoyer jusqu’à 5 messages au total dans cette conversation. La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="full" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
+  <form id="cr" class="card"><label>Ou demander directement une mise en contact<textarea id="m" rows="3" placeholder="Message facultatif"></textarea></label>
+  <button class="alt full">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
   if(mine){
     const form=document.getElementById('pub-edit-form');
     document.getElementById('pub-edit-toggle').onclick=()=>form.hidden=!form.hidden;
@@ -1057,22 +1073,28 @@ async function detail(type, id) {
     form.onsubmit=async e=>{e.preventDefault();const fd=new FormData(form),patch={title:String(fd.get('title')||'').trim(),description:String(fd.get('description')||'').trim()};if(!patch.title||!patch.description){toast('Le titre et la description sont obligatoires.');return;}const kept=[...form.querySelectorAll('input[name="keep-image"]:checked')].map(x=>x.value),newFiles=editPicker.getFiles();if(kept.length+newFiles.length>COMMUNITY_MAX_IMAGES){toast('Deux images maximum au total. Retirez une photo actuelle ou choisissez moins de nouvelles photos.');return;}if(!await askConfirm('La modification renverra la publication en validation administrative. Continuer ?',{ok:'Enregistrer'}))return;patch.status='pending';let uploaded=[];try{if(newFiles.length)uploaded=await uploadCommunityImages(newFiles,state.me.id,id);if(type==='offer'||type==='search')patch.images=[...kept,...uploaded];await q(sb.from(TBL[type]).update(patch).eq('id',id).eq('user_id',state.me.id));const removed=(type==='offer'||type==='search'?(r.images||[]).filter(path=>!kept.includes(path)):[]);if(removed.length)await sb.storage.from(COMMUNITY_BUCKET).remove(removed);toast('Publication modifiée et renvoyée en validation.');detail(type,id);}catch(err){if(uploaded.length)await sb.storage.from(COMMUNITY_BUCKET).remove(uploaded);toast(err?.message||'Impossible de modifier la publication.');}};
     const relaunch=document.getElementById('pub-relaunch');if(relaunch)relaunch.onclick=async()=>{if(!await askConfirm('Votre publication sera soumise à une nouvelle validation. Après approbation, elle sera visible pendant 5 jours.',{ok:'Soumettre à nouveau'}))return;try{await q(sb.from(TBL[type]).update({status:'pending'}).eq('id',id).eq('user_id',state.me.id));toast('Publication renvoyée pour validation.');detail(type,id);}catch(_){}};
     document.getElementById('pub-delete').onclick=async()=>{if(!await askConfirm('Supprimer définitivement cette publication ? Les mises en relation déjà enregistrées ne sont pas automatiquement annulées.',{ok:'Supprimer',danger:true}))return;try{await q(sb.from(TBL[type]).delete().eq('id',id).eq('user_id',state.me.id));toast('Publication supprimée.');location.hash='#/activity/publications';}catch(_){}};
-  } else document.getElementById('cr').onsubmit = async e => { e.preventDefault();
-    try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
-      toast('Demande envoyée.'); location.hash = '#/activity'; } catch (_) {} };
+  } else {
+    document.getElementById('start-community-chat').onclick=()=>openMemberConversation(r.user_id,null,type,id);
+    document.getElementById('cr').onsubmit = async e => { e.preventDefault();
+      try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
+        toast('Demande envoyée.'); location.hash = '#/activity'; } catch (err) { toast(err?.message||'Impossible d’envoyer la demande.'); } };
+  }
 }
 
 // ===== src/pages/contacts.js + messagerie interne =====
-async function openMemberConversation(peerId, contactId){
+async function openMemberConversation(peerId, contactId, sourceType=null, sourceId=null){
   if(!state.me?.id || !peerId || peerId===state.me.id) return;
   const [a,b]=[state.me.id,peerId].sort();
   try{
-    let found=await sb.from('conversations').select('id').eq('user_a',a).eq('user_b',b).order('created_at',{ascending:false}).limit(1).maybeSingle();
+    let lookup=sb.from('conversations').select('id').eq('user_a',a).eq('user_b',b).order('created_at',{ascending:false}).limit(1);
+    if(sourceType && sourceId) lookup=lookup.eq('related_source_type',sourceType).eq('related_source_id',sourceId);
+    const found=await lookup.maybeSingle();
     if(found.error) throw found.error;
     let id=found.data?.id;
     if(!id){
       let source={related_source_type:null,related_source_id:null};
-      if(contactId){
+      if(sourceType && sourceId){ source={related_source_type:sourceType,related_source_id:sourceId}; }
+      else if(contactId){
         const linked=await sb.from('contact_requests').select('source_type,source_id').eq('status','accepted')
           .or(`and(requester_id.eq.${state.me.id},recipient_id.eq.${peerId}),and(requester_id.eq.${peerId},recipient_id.eq.${state.me.id})`)
           .order('created_at',{ascending:false}).limit(1).maybeSingle();
@@ -1115,7 +1137,7 @@ async function messenger(id){
       ((rows||[]).map(c=>`<a class="card ${Number(c.unread_messages)>0?'unread':''}" style="text-decoration:none;color:inherit" href="#/m/${esc(c.conversation_id)}"><div class="row"><b>${esc(c.peer_name||'Membre DropAffy')}</b>${Number(c.unread_messages)>0?`<span class="tag s">${Number(c.unread_messages)} non lu(s)</span>`:''}</div><p class="mut">${esc(c.peer_title||'Membre de la communauté')}</p><div class="row"><span class="mut">${Number(c.total_messages)||0} message(s) échangé(s)</span><span class="mut">${Number(c.peer_publications)||0} publication(s)</span></div></a>`).join('')||'<p class="card mut">Aucune conversation pour le moment. Ouvrez un contact confirmé pour commencer un échange.</p>');
     return;
   }
-  const convo=await q(sb.from('conversations').select('id,user_a,user_b,status').eq('id',id).maybeSingle());
+  const convo=await q(sb.from('conversations').select('id,user_a,user_b,status,related_source_type,related_source_id').eq('id',id).maybeSingle());
   if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){app.innerHTML='<a href="#/m">← Messagerie</a><p class="card">Conversation introuvable ou accès refusé.</p>';return;}
   const peer=convo.user_a===state.me.id?convo.user_b:convo.user_a;
   await q(sb.rpc('mark_conversation_read',{p_conversation_id:id}));
@@ -1125,10 +1147,30 @@ async function messenger(id){
   ]);
   const peerInfo=(peerRows||[]).find(x=>x.conversation_id===id)||{};
   const name=peerInfo.peer_name||'Membre DropAffy';
-  app.innerHTML=`<a class="act-crumb" href="#/m">← Toutes les conversations</a><div class="row"><div><h1 style="margin-bottom:2px">${esc(name)}</h1><p class="mut" style="margin:0">${esc(peerInfo.peer_title||'Membre de la communauté')}</p></div><span class="tag">${Number(peerInfo.total_messages)||0} message(s) au total</span></div>
-    <div class="card mut">Restez dans la messagerie DropAffy. Le partage de coordonnées directes ou de rendez-vous est soumis à la modération.</div>
+  const totalMessages=Number(peerInfo.total_messages)||messages.length;
+  let publicationOwner=null, hasOfficialContact=false, existingRequest=null;
+  if(convo.related_source_type && convo.related_source_id && TBL[convo.related_source_type]){
+    const pub=await sb.from(TBL[convo.related_source_type]).select('user_id').eq('id',convo.related_source_id).maybeSingle();
+    if(!pub.error) publicationOwner=pub.data?.user_id||null;
+    const [contactCheck,requestCheck]=await Promise.all([
+      sb.from('contacts').select('id',{count:'exact',head:true}).or(`and(user_a.eq.${state.me.id},user_b.eq.${peer}),and(user_a.eq.${peer},user_b.eq.${state.me.id})`),
+      sb.from('contact_requests').select('id,status,requester_id,recipient_id').eq('source_type',convo.related_source_type).eq('source_id',convo.related_source_id).or(`and(requester_id.eq.${state.me.id},recipient_id.eq.${peer}),and(requester_id.eq.${peer},recipient_id.eq.${state.me.id})`).in('status',['pending','accepted']).order('created_at',{ascending:false}).limit(1).maybeSingle()
+    ]);
+    if(!requestCheck.error) existingRequest=requestCheck.data;
+    hasOfficialContact=(contactCheck.count||0)>0 || existingRequest?.status==='accepted';
+  }
+  const contactRequired=!!(convo.related_source_id && publicationOwner && !hasOfficialContact && totalMessages>=5);
+  const mayRequestContact=contactRequired && state.me.id!==publicationOwner;
+  const messageCounterLabel=hasOfficialContact?`${totalMessages} messages · contact confirmé`:`${Math.min(totalMessages,5)}/5 messages`;
+  app.innerHTML=`<a class="act-crumb" href="#/m">← Toutes les conversations</a><div class="row"><div><h1 style="margin-bottom:2px">${esc(name)}</h1><p class="mut" style="margin:0">${esc(peerInfo.peer_title||'Membre de la communauté')}</p></div><span class="tag ${contactRequired?'s':''}">${messageCounterLabel}</span></div>
+    <div class="card mut">Restez dans la messagerie DropAffy. Les coordonnées directes et les rendez-vous restent soumis à la modération. ${convo.related_source_id?'Après 5 messages au total, une mise en contact est nécessaire pour continuer.':''}</div>
     <div class="msg-list" id="member-msg-list">${messages.map(m=>`<div class="msg-b ${m.sender_id===state.me.id?'mine':''}"><div>${esc(m.content).replace(/\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>
-    ${convo.status==='active'?`<form id="member-msg-form"><label for="member-msg-text">Votre message</label><textarea id="member-msg-text" rows="3" maxlength="3000" placeholder="Écrivez votre message…" required></textarea><button class="full" id="member-msg-send">Envoyer</button></form>`:'<p class="card mut">Cette conversation est fermée.</p>'}`;
+    ${convo.status!=='active'?'<p class="card mut">Cette conversation est fermée.</p>':contactRequired?`<section class="card"><b>Les 5 messages autorisés ont été échangés.</b><p class="mut">Pour poursuivre cette conversation, une mise en contact officielle est maintenant obligatoire.</p>${existingRequest?.status==='pending'?(existingRequest.requester_id===state.me.id?'<span class="tag s">Votre demande de mise en contact est en attente.</span>':'<span class="tag s">Une demande de mise en contact est déjà en attente.</span>'):mayRequestContact?`<button class="full" id="request-community-contact">Demander la mise en contact</button>`:'<p class="mut">Le membre qui souhaite être mis en relation doit effectuer cette démarche.</p>'}</section>`:`<form id="member-msg-form"><label for="member-msg-text">Votre message · ${Math.max(0,5-totalMessages)} message(s) restant(s)</label><textarea id="member-msg-text" rows="3" maxlength="3000" placeholder="Écrivez votre message…" required></textarea><button class="full" id="member-msg-send">Envoyer</button></form>`}`;
+  const requestBtn=document.getElementById('request-community-contact');if(requestBtn)requestBtn.onclick=async()=>{
+    requestBtn.disabled=true;requestBtn.textContent='Envoi…';
+    try{await q(sb.from('contact_requests').insert({requester_id:state.me.id,recipient_id:publicationOwner,source_type:convo.related_source_type,source_id:convo.related_source_id,message:'Demande de mise en contact après les 5 messages autorisés.'}));toast('Demande de mise en contact envoyée.');await messenger(id);}
+    catch(err){requestBtn.disabled=false;requestBtn.textContent='Demander la mise en contact';toast(err?.message||'Impossible d’envoyer la demande.');}
+  };
   const list=document.getElementById('member-msg-list');if(list)list.scrollTop=list.scrollHeight;
   const form=document.getElementById('member-msg-form');if(form)form.onsubmit=async e=>{
     e.preventDefault();const btn=document.getElementById('member-msg-send'),field=document.getElementById('member-msg-text'),content=field.value.trim();if(!content)return;
@@ -1137,7 +1179,7 @@ async function messenger(id){
       if(result?.status==='blocked'){toast('Message bloqué : les coordonnées ou tentatives de contact direct ne sont pas autorisées ici.');}
       else {toast('Message envoyé.');}
       await messenger(id);
-    }catch(err){console.error('send_message',err);btn.disabled=false;btn.textContent='Envoyer';}
+    }catch(err){console.error('send_message',err);if(String(err?.message||'').includes('contact_required')){toast('Les 5 messages sont atteints. Demandez la mise en contact pour poursuivre.');await messenger(id);}else{btn.disabled=false;btn.textContent='Envoyer';toast(err?.message||'Message non envoyé.');}}
   };
 }
 
@@ -1801,7 +1843,7 @@ async function wallet() {
    <label>Ville<input name="city" value="${esc(withdrawalProfile?.city||'')}" readonly required></label>
    <label>Numéro WhatsApp<input name="whatsapp" type="tel" value="${esc(withdrawalProfile?.whatsapp||'')}" readonly required></label>
    <button class="full">Demander le retrait</button></form>`) : `<div class="card" style="margin-top:12px"><b>Retirer mes commissions de La Centrale</b><p class="mut">Il vous faut au moins ${fcfa(d.min_withdrawal)} de commissions disponibles. Vous avez ${fcfa(centraleAvailable)}.</p></div>`}
-  <div class="card" style="margin-top:12px"><b>Comprendre mes commissions</b><p class="mut">Les commissions sur ventes deviennent retirables à partir de 2 500 FCFA après validation. Les commissions liées aux abonnements fournisseurs, à DropAds, aux produits supplémentaires et aux contacts supplémentaires restent réservées tant que les conditions de déblocage ne sont pas remplies. Elles restent enregistrées et ne sont pas perdues.</p><p class="mut">En cas de départ définitif, les commissions acquises, y compris celles réservées, deviennent retirables après clôture des opérations, vérification de conformité par DropAffy et délai de 10 jours.</p></div>
+  <div class="card" style="margin-top:12px"><b>Comprendre mes commissions</b><p class="mut">Les commissions sur ventes sont libérées après confirmation de réception et expiration du délai de 48 heures. Si une affiliation comporte encore un engagement actif, la commission reste réservée jusqu’à la fin de cet engagement. Le retrait est possible à partir de 2 500 FCFA, sous réserve des autres conditions applicables. Les commissions liées aux abonnements fournisseurs, à DropAds, aux produits supplémentaires et aux contacts supplémentaires restent réservées tant que les conditions de déblocage ne sont pas remplies. Elles restent enregistrées et ne sont pas perdues.</p><p class="mut">En cas de départ définitif, les commissions acquises, y compris celles réservées, deviennent retirables après clôture des opérations, vérification de conformité par DropAffy et délai de 10 jours.</p></div>
   ${dueCard(due)}
   ${(wd.data || []).filter(x => x.status === 'pending').map(x => `<div class="card row"><span>Retrait de <b>${fcfa(x.amount)}</b><br><span class="mut">${dt(x.created_at)} · en attente</span></span><button class="alt" data-c="${x.id}">Annuler</button></div>`).join('')}
   <h2>Historique financier</h2><div class="chips">${F.map(([k, l]) => `<button class="${filt === k ? '' : 'alt'}" data-f="${k}">${l}</button>`).join('')}</div>
