@@ -601,6 +601,11 @@ async function q(p) {
   return r.data;
 }
 
+// ===== Retour intelligent : page précédente si on a navigué, sinon page parente (href) =====
+let navCount=0;
+window.addEventListener('hashchange',()=>{navCount++;});
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-back]');if(!a)return;if(navCount>0&&history.length>1){e.preventDefault();history.back();}});
+
 // ===== Écrans pas encore disponibles =====
 function comingSoon(title, back = '#/') {
   app.innerHTML = `<a href="${back}">← Retour</a><h1>${esc(title)}</h1>
@@ -1053,7 +1058,7 @@ async function detail(type, id) {
     if(!cr.error){contactStats.total=cr.count||0;(cr.data||[]).forEach(x=>{if(Object.prototype.hasOwnProperty.call(contactStats,x.status))contactStats[x.status]++;});}
   }
   const detailImages=(type==='offer'||type==='search')?await communitySignedImages(r.images||[]):[];
-  app.innerHTML = `<a href="${returnHref}">← ${mine ? 'Mes publications' : 'Retour'}</a><h1>${esc(r.title)}</h1>
+  app.innerHTML = `<a href="${returnHref}"${mine?'':' data-back="1"'}>← ${mine ? 'Mes publications' : 'Retour'}</a><h1>${esc(r.title)}</h1>
   <p><span class="tag${type === 'search' ? ' s' : ''}">${LBL[type]}</span>${facts.map(f => `<span class="tag">${esc(f)}</span>`).join('')}</p>
   ${communityGallery(detailImages,'Photo de la publication')}
   <div class="card">${esc(r.description).replace(/\n/g, '<br>')}</div>
@@ -1181,7 +1186,7 @@ async function messenger(id){
   if(draft){const p=new URLSearchParams(id.slice(4));peer=p.get('peer');srcType=p.get('type');srcId=p.get('id');if(!peer||peer===state.me.id){location.hash='#/m';return;}}
   else{
     convo=await q(sb.from('conversations').select('id,user_a,user_b,status,related_source_type,related_source_id').eq('id',id).maybeSingle());
-    if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){app.innerHTML='<a href="#/m">← Messagerie</a><p class="card">Conversation introuvable ou accès refusé.</p>';return;}
+    if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){app.innerHTML='<a href="#/m" data-back="1">← Retour</a><p class="card">Conversation introuvable ou accès refusé.</p>';return;}
     peer=convo.user_a===state.me.id?convo.user_b:convo.user_a;srcType=convo.related_source_type;srcId=convo.related_source_id;
     await q(sb.rpc('mark_conversation_read',{p_conversation_id:id}));
   }
@@ -1213,7 +1218,7 @@ async function messenger(id){
   const sub=draft?'':esc(peerInfo.peer_title||'Membre de la communauté');
   const ctxCard=pubTitle?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/p/${esc(srcType)}/${esc(srcId)}"><span class="mut">À propos de</span><br><b>${esc(pubTitle)}</b> <span class="mut">· Voir la publication →</span></a>`:'';
   const footer=(convo&&convo.status!=='active')?'<p class="card mut">Cette conversation est fermée.</p>':contactRequired?`<section class="card"><b>Vous avez utilisé vos ${LIMIT} messages.</b><p class="mut">Pour poursuivre, une mise en contact officielle est nécessaire.</p>${existingRequest?.status==='pending'?`<span class="tag s">${existingRequest.requester_id===state.me.id?'Votre demande de mise en contact est en attente.':'Une demande de mise en contact est déjà en attente.'}</span>`:mayRequestContact?`<button class="full" id="request-community-contact">Demander la mise en contact</button>`:'<p class="mut">Le membre qui souhaite être mis en relation doit effectuer cette démarche.</p>'}</section>`:`<form id="member-msg-form"><textarea id="member-msg-text" rows="2" maxlength="3000" placeholder="Écrivez votre message…" aria-label="Votre message" required></textarea><button id="member-msg-send">Envoyer</button><p class="mut" id="msg-err" role="alert" style="color:#b3261e"></p><p class="mut msg-hint" style="font-size:.78rem">${limited?`<span id="msg-left">${Math.max(0,LIMIT-myCount)}</span> message(s) restant(s) pour vous avant la mise en contact. `:''}Coordonnées directes interdites (modération).</p></form>`;
-  app.innerHTML=`<a class="act-crumb" href="${draft?'javascript:history.back()':'#/m'}">← ${draft?'Retour':'Messagerie'}</a><div class="row"><div><h1 style="margin-bottom:2px">${title}</h1>${sub?`<p class="mut" style="margin:0">${sub}</p>`:''}</div><span class="tag ${contactRequired?'s':''}" id="msg-counter">${counter()}</span></div>${ctxCard}<div class="msg-list" id="member-msg-list">${messages.map(bubble).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>${footer}`;
+  app.innerHTML=`<a class="act-crumb" href="#/m" data-back="1">← Retour</a><div class="row"><div><h1 style="margin-bottom:2px">${title}</h1>${sub?`<p class="mut" style="margin:0">${sub}</p>`:''}</div><span class="tag ${contactRequired?'s':''}" id="msg-counter">${counter()}</span></div>${ctxCard}<div class="msg-list" id="member-msg-list">${messages.map(bubble).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>${footer}`;
   if(messages.length)window.scrollTo(0,document.body.scrollHeight);
   if(!draft)refreshUnreadMessages();
   const list=document.getElementById('member-msg-list'),form=document.getElementById('member-msg-form');
