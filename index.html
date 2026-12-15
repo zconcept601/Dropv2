@@ -431,6 +431,13 @@ label{font-size:.8rem}
  .ct-tools,.opportunity-tools,.community-tools{margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}
 }
 
+button svg,.btn svg,a.full svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:6px}
+body.chat-view nav{display:none}
+body.chat-view{padding-bottom:0}
+#member-msg-form{position:sticky;bottom:0;z-index:5;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;background:var(--surface,#fff);border-top:1px solid var(--line,#dde7e1);margin:0 -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+#member-msg-form textarea{margin:0;min-height:46px;max-height:140px;resize:none}
+#member-msg-form #member-msg-send{width:auto!important;height:46px;padding:0 20px;margin:0}
+#member-msg-form .msg-hint,#member-msg-form #msg-err{grid-column:1/-1;margin:0}
 </style>
 </head>
 <body>
@@ -569,7 +576,7 @@ const ON = {
   '#/centrale': h => h.startsWith('#/centrale')};
 function setNav() {
   const h = location.hash || '#/', isCommunity = /^#\/community(?:$|\?)/.test(h); nav.hidden = false; topbar.hidden = false;
-  document.body.classList.toggle('community-view', isCommunity);
+  document.body.classList.toggle('community-view', isCommunity);document.body.classList.toggle('chat-view', /^#\/m\//.test(h));
   topbar.classList.add('global-top');
   topbar.classList.toggle('community-top', isCommunity);
   topbar.innerHTML = `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b><span class="top-actions"><a class="top-action" href="#/support" aria-label="Assistance" title="Assistance">${icon('info')}</a><a class="top-action" href="#/m" aria-label="Messagerie" title="Messagerie">${icon('chat')}${state.unreadMessages?`<b>${state.unreadMessages>99?'99+':state.unreadMessages}</b>`:''}</a><a class="top-action" href="#/notifications" aria-label="Notifications" title="Notifications">${icon('bell')}${state.unreadNotifications?`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a></span>`;
@@ -1063,7 +1070,7 @@ async function detail(type, id) {
       ${(r.images||[]).length?`<p class="mut">Photos actuelles — décochez celles à retirer.</p><div class="image-picks">${detailImages.map((im,i)=>`<label class="image-pick"><img src="${esc(im.url)}" alt="Photo actuelle ${i+1}"><small><input type="checkbox" name="keep-image" value="${esc(im.path)}" checked style="width:auto;margin:0 6px 0 0">Conserver</small></label>`).join('')}</div>`:''}
       <label>Ajouter des photos (2 maximum au total)<input id="edit-community-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="edit-community-images-preview" class="image-picks"></div>
       <button class="full">Enregistrer les modifications</button><button type="button" class="alt full" id="pub-edit-cancel">Annuler</button><p class="mut">Une modification soumise renvoie la publication en validation administrative.</p></form>
-    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Vous pouvez envoyer jusqu’à 5 messages au total dans cette conversation. La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="full" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
+    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Chacun peut envoyer jusqu’à 5 messages (vous et l’auteur de la publication). La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="full" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
   <form id="cr" class="card"><label>Ou demander directement une mise en contact<textarea id="m" rows="3" placeholder="Message facultatif"></textarea></label>
   <button class="alt full">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
   if(mine){
@@ -1168,6 +1175,7 @@ async function messenger(id){
   const [peerRows,messages]=draft?[[],[]]:await Promise.all([q(sb.rpc('list_my_conversation_peers')),q(msgQuery())]);
   const peerInfo=(peerRows||[]).find(x=>x.conversation_id===id)||{};
   let totalMessages=Number(peerInfo.total_messages)||messages.length;
+  let myCount=messages.filter(m=>m.sender_id===state.me.id).length;
   let publicationOwner=null,pubTitle=null,hasOfficialContact=false,existingRequest=null;
   if(srcType && srcId && TBL[srcType]){
     const [pub,ttl]=await Promise.all([sb.from(TBL[srcType]).select('user_id').eq('id',srcId).maybeSingle(),sb.from(TBL[srcType]).select('title').eq('id',srcId).maybeSingle()]);
@@ -1183,14 +1191,14 @@ async function messenger(id){
     }
   }
   const limited=!!(srcId && publicationOwner && !hasOfficialContact);
-  const contactRequired=limited && totalMessages>=LIMIT;
+  const contactRequired=limited && myCount>=LIMIT;
   const mayRequestContact=contactRequired && state.me.id!==publicationOwner;
-  const counter=()=>hasOfficialContact?`${totalMessages} messages · contact confirmé`:limited?`${Math.min(totalMessages,LIMIT)}/${LIMIT} messages`:`${totalMessages} message(s)`;
+  const counter=()=>hasOfficialContact?`${totalMessages} messages · contact confirmé`:limited?`${Math.min(myCount,LIMIT)}/${LIMIT} envoyés`:`${totalMessages} message(s)`;
   const bubble=m=>`<div class="msg-b ${m.sender_id===state.me.id?'mine':''}"><div>${esc(m.content).replace(/\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`;
   const title=draft?'Nouveau message':esc(peerInfo.peer_name||'Membre DropAffy');
   const sub=draft?'':esc(peerInfo.peer_title||'Membre de la communauté');
   const ctxCard=pubTitle?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/p/${esc(srcType)}/${esc(srcId)}"><span class="mut">À propos de</span><br><b>${esc(pubTitle)}</b> <span class="mut">· Voir la publication →</span></a>`:'';
-  const footer=(convo&&convo.status!=='active')?'<p class="card mut">Cette conversation est fermée.</p>':contactRequired?`<section class="card"><b>Les ${LIMIT} messages autorisés ont été échangés.</b><p class="mut">Pour poursuivre, une mise en contact officielle est maintenant nécessaire.</p>${existingRequest?.status==='pending'?`<span class="tag s">${existingRequest.requester_id===state.me.id?'Votre demande de mise en contact est en attente.':'Une demande de mise en contact est déjà en attente.'}</span>`:mayRequestContact?`<button class="full" id="request-community-contact">Demander la mise en contact</button>`:'<p class="mut">Le membre qui souhaite être mis en relation doit effectuer cette démarche.</p>'}</section>`:`<form id="member-msg-form"><textarea id="member-msg-text" rows="3" maxlength="3000" placeholder="Écrivez votre message…" aria-label="Votre message" required></textarea><p class="mut" id="msg-err" role="alert" style="color:#b3261e;margin:4px 0"></p><button class="full" id="member-msg-send">Envoyer</button><p class="mut" style="font-size:.78rem;margin:6px 0 0">${limited?`<span id="msg-left">${Math.max(0,LIMIT-totalMessages)}</span> message(s) restant(s) avant la mise en contact. `:''}Coordonnées directes interdites (modération).</p></form>`;
+  const footer=(convo&&convo.status!=='active')?'<p class="card mut">Cette conversation est fermée.</p>':contactRequired?`<section class="card"><b>Vous avez utilisé vos ${LIMIT} messages.</b><p class="mut">Pour poursuivre, une mise en contact officielle est nécessaire.</p>${existingRequest?.status==='pending'?`<span class="tag s">${existingRequest.requester_id===state.me.id?'Votre demande de mise en contact est en attente.':'Une demande de mise en contact est déjà en attente.'}</span>`:mayRequestContact?`<button class="full" id="request-community-contact">Demander la mise en contact</button>`:'<p class="mut">Le membre qui souhaite être mis en relation doit effectuer cette démarche.</p>'}</section>`:`<form id="member-msg-form"><textarea id="member-msg-text" rows="2" maxlength="3000" placeholder="Écrivez votre message…" aria-label="Votre message" required></textarea><button id="member-msg-send">Envoyer</button><p class="mut" id="msg-err" role="alert" style="color:#b3261e"></p><p class="mut msg-hint" style="font-size:.78rem">${limited?`<span id="msg-left">${Math.max(0,LIMIT-myCount)}</span> message(s) restant(s) pour vous avant la mise en contact. `:''}Coordonnées directes interdites (modération).</p></form>`;
   app.innerHTML=`<a class="act-crumb" href="${draft?'javascript:history.back()':'#/m'}">← ${draft?'Retour':'Messagerie'}</a><div class="row"><div><h1 style="margin-bottom:2px">${title}</h1>${sub?`<p class="mut" style="margin:0">${sub}</p>`:''}</div><span class="tag ${contactRequired?'s':''}" id="msg-counter">${counter()}</span></div>${ctxCard}<div class="msg-list" id="member-msg-list">${messages.map(bubble).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>${footer}`;
   if(messages.length)window.scrollTo(0,document.body.scrollHeight);
   if(!draft)refreshUnreadMessages();
@@ -1216,10 +1224,10 @@ async function messenger(id){
         if(draft){location.replace('#/m/'+cid);return;}
         list.querySelector('p.mut')?.remove();
         list.insertAdjacentHTML('beforeend',bubble({sender_id:state.me.id,content,created_at:new Date().toISOString()}));
-        totalMessages++;field.value='';
+        totalMessages++;myCount++;field.value='';
         document.getElementById('msg-counter').textContent=counter();
-        const left=document.getElementById('msg-left');if(left)left.textContent=Math.max(0,LIMIT-totalMessages);
-        if(limited && totalMessages>=LIMIT){await messenger(id);return;}
+        const left=document.getElementById('msg-left');if(left)left.textContent=Math.max(0,LIMIT-myCount);
+        if(limited && myCount>=LIMIT){await messenger(id);return;}
         btn.disabled=false;btn.textContent='Envoyer';field.focus();window.scrollTo(0,document.body.scrollHeight);
       }catch(ex){
         console.error('send_message',ex);const m=String(ex?.message||'');btn.disabled=false;btn.textContent='Envoyer';
