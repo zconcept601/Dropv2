@@ -431,13 +431,6 @@ label{font-size:.8rem}
  .ct-tools,.opportunity-tools,.community-tools{margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}
 }
 
-button svg,.btn svg,a.full svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:6px}
-body.chat-view nav{display:none}
-body.chat-view{padding-bottom:0}
-#member-msg-form{position:sticky;bottom:0;z-index:5;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;background:var(--surface,#fff);border-top:1px solid var(--line,#dde7e1);margin:0 -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
-#member-msg-form textarea{margin:0;min-height:46px;max-height:140px;resize:none}
-#member-msg-form #member-msg-send{width:auto!important;height:46px;padding:0 20px;margin:0}
-#member-msg-form .msg-hint,#member-msg-form #msg-err{grid-column:1/-1;margin:0}
 </style>
 </head>
 <body>
@@ -569,17 +562,17 @@ const TABS = [['#/','Accueil','home'],['#/opportunities','Opportunités','compas
   ['#/centrale','La Centrale','store',1],
   ['#/contacts','Relations','contacts',1],['#/evolution','Évolution','trend',1],['#/notifications','Notifications','bell',1],['#/profile','Profil','profile']];
 const ON = {
-  '#/': h => h === '#/',
+  '#/': h => h === '#/' || h.startsWith('#/m/'),
   '#/opportunities': h => /^#\/(opportunities|community|centrale|immobilier|transport|product|p\/|publish|seller)/.test(h),
-  '#/activity': h => h.startsWith('#/activity'), '#/wallet': h => h === '#/wallet', '#/contacts': h => h === '#/contacts' || h === '#/m' || h.startsWith('#/m/'),
+  '#/activity': h => h.startsWith('#/activity'), '#/wallet': h => h === '#/wallet', '#/contacts': h => h === '#/contacts',
   '#/evolution': h => h === '#/evolution', '#/notifications': h => h === '#/notifications', '#/profile': h => /^#\/(profile|admin|support)/.test(h),
   '#/centrale': h => h.startsWith('#/centrale')};
 function setNav() {
   const h = location.hash || '#/', isCommunity = /^#\/community(?:$|\?)/.test(h); nav.hidden = false; topbar.hidden = false;
-  document.body.classList.toggle('community-view', isCommunity);document.body.classList.toggle('chat-view', /^#\/m\//.test(h));
+  document.body.classList.toggle('community-view', isCommunity);
   topbar.classList.add('global-top');
   topbar.classList.toggle('community-top', isCommunity);
-  topbar.innerHTML = `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b><span class="top-actions"><a class="top-action" href="#/support" aria-label="Assistance" title="Assistance">${icon('info')}</a><a class="top-action" href="#/m" aria-label="Messagerie" title="Messagerie">${icon('chat')}${state.unreadMessages?`<b>${state.unreadMessages>99?'99+':state.unreadMessages}</b>`:''}</a><a class="top-action" href="#/notifications" aria-label="Notifications" title="Notifications">${icon('bell')}${state.unreadNotifications?`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a></span>`;
+  topbar.innerHTML = `<span class="mark" aria-hidden="true">D</span><b>DropAffy</b><span class="top-actions"><a class="top-action" href="#/support" aria-label="Assistance" title="Assistance">${icon('info')}</a><a class="top-action" href="#/contacts" aria-label="Messagerie et relations" title="Messagerie et relations">${icon('chat')}</a><a class="top-action" href="#/notifications" aria-label="Notifications" title="Notifications">${icon('bell')}${state.unreadNotifications?`<b>${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a></span>`;
   nav.innerHTML = TABS.map(([u, l, i, x]) => { const on = ON[u](h);
     return `<a href="${u}" class="${on ? 'on' : ''} ${x ? 'x' : ''}" ${on ? 'aria-current="page"' : ''}>${icon(i)}${l}${u==='#/notifications'&&state.unreadNotifications?`<b class="nav-notif-count">${state.unreadNotifications>99?'99+':state.unreadNotifications}</b>`:''}</a>`; }).join('');
 }
@@ -600,11 +593,6 @@ async function q(p) {
   }
   return r.data;
 }
-
-// ===== Retour intelligent : page précédente si on a navigué, sinon page parente (href) =====
-let navCount=0;
-window.addEventListener('hashchange',()=>{navCount++;});
-document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-back]');if(!a)return;if(navCount>0&&history.length>1){e.preventDefault();history.back();}});
 
 // ===== Écrans pas encore disponibles =====
 function comingSoon(title, back = '#/') {
@@ -1058,7 +1046,7 @@ async function detail(type, id) {
     if(!cr.error){contactStats.total=cr.count||0;(cr.data||[]).forEach(x=>{if(Object.prototype.hasOwnProperty.call(contactStats,x.status))contactStats[x.status]++;});}
   }
   const detailImages=(type==='offer'||type==='search')?await communitySignedImages(r.images||[]):[];
-  app.innerHTML = `<a href="${returnHref}"${mine?'':' data-back="1"'}>← ${mine ? 'Mes publications' : 'Retour'}</a><h1>${esc(r.title)}</h1>
+  app.innerHTML = `<a href="${returnHref}">← ${mine ? 'Mes publications' : 'Retour'}</a><h1>${esc(r.title)}</h1>
   <p><span class="tag${type === 'search' ? ' s' : ''}">${LBL[type]}</span>${facts.map(f => `<span class="tag">${esc(f)}</span>`).join('')}</p>
   ${communityGallery(detailImages,'Photo de la publication')}
   <div class="card">${esc(r.description).replace(/\n/g, '<br>')}</div>
@@ -1075,9 +1063,9 @@ async function detail(type, id) {
       ${(r.images||[]).length?`<p class="mut">Photos actuelles — décochez celles à retirer.</p><div class="image-picks">${detailImages.map((im,i)=>`<label class="image-pick"><img src="${esc(im.url)}" alt="Photo actuelle ${i+1}"><small><input type="checkbox" name="keep-image" value="${esc(im.path)}" checked style="width:auto;margin:0 6px 0 0">Conserver</small></label>`).join('')}</div>`:''}
       <label>Ajouter des photos (2 maximum au total)<input id="edit-community-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="edit-community-images-preview" class="image-picks"></div>
       <button class="full">Enregistrer les modifications</button><button type="button" class="alt full" id="pub-edit-cancel">Annuler</button><p class="mut">Une modification soumise renvoie la publication en validation administrative.</p></form>
-    </section>` : `<section class="card"><b>Écrire à l’auteur</b><p class="mut">Chacun peut envoyer jusqu’à 5 messages (vous et l’auteur). Ensuite, une mise en contact est nécessaire.</p><textarea id="first-msg" rows="3" maxlength="3000" placeholder="Votre message…" aria-label="Votre message"></textarea><p class="mut" id="first-msg-err" role="alert" style="color:#b3261e;margin:4px 0"></p><button class="full" id="start-community-chat">${icon('chat')} Envoyer le message</button></section>
-  <form id="cr" class="card"><b>Mise en contact officielle</b>
-  <button class="alt full" style="margin-top:8px">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
+    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Vous pouvez envoyer jusqu’à 5 messages au total dans cette conversation. La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="full" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
+  <form id="cr" class="card"><label>Ou demander directement une mise en contact<textarea id="m" rows="3" placeholder="Message facultatif"></textarea></label>
+  <button class="alt full">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
   if(mine){
     const form=document.getElementById('pub-edit-form');
     document.getElementById('pub-edit-toggle').onclick=()=>form.hidden=!form.hidden;
@@ -1087,23 +1075,9 @@ async function detail(type, id) {
     const relaunch=document.getElementById('pub-relaunch');if(relaunch)relaunch.onclick=async()=>{if(!await askConfirm('Votre publication sera soumise à une nouvelle validation. Après approbation, elle sera visible pendant 5 jours.',{ok:'Soumettre à nouveau'}))return;try{await q(sb.from(TBL[type]).update({status:'pending'}).eq('id',id).eq('user_id',state.me.id));toast('Publication renvoyée pour validation.');detail(type,id);}catch(_){}};
     document.getElementById('pub-delete').onclick=async()=>{if(!await askConfirm('Supprimer définitivement cette publication ? Les mises en relation déjà enregistrées ne sont pas automatiquement annulées.',{ok:'Supprimer',danger:true}))return;try{await q(sb.from(TBL[type]).delete().eq('id',id).eq('user_id',state.me.id));toast('Publication supprimée.');location.hash='#/activity/publications';}catch(_){}};
   } else {
-    document.getElementById('start-community-chat').onclick=async e=>{
-      const btn=e.currentTarget,f=document.getElementById('first-msg'),err=document.getElementById('first-msg-err'),content=f.value.trim();
-      err.textContent='';if(!content){err.textContent='Écrivez votre message.';f.focus();return;}
-      btn.disabled=true;const label=btn.innerHTML;btn.textContent='Envoi…';
-      try{
-        const [ua,ub]=[state.me.id,r.user_id].sort();
-        const fr=await sb.from('conversations').select('id').eq('user_a',ua).eq('user_b',ub).eq('related_source_type',type).eq('related_source_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle();
-        if(fr.error)throw fr.error;
-        let cid=fr.data?.id;
-        if(!cid)cid=(await q(sb.from('conversations').insert({user_a:ua,user_b:ub,created_by:state.me.id,related_source_type:type,related_source_id:id}).select('id').single())).id;
-        const res=await q(sb.rpc('send_message',{p_conversation_id:cid,p_content:content}));
-        if(res?.status==='blocked'){err.textContent='Message non envoyé : les coordonnées ou tentatives de contact direct ne sont pas autorisées. Reformulez.';btn.disabled=false;btn.innerHTML=label;return;}
-        location.hash='#/m/'+cid;
-      }catch(ex){btn.disabled=false;btn.innerHTML=label;err.textContent=String(ex?.message||'').includes('Limite atteinte')?'Limite de 5 conversations atteinte pour cette publication.':(ex?.message||'Message non envoyé. Réessayez.');}
-    };
+    document.getElementById('start-community-chat').onclick=()=>openMemberConversation(r.user_id,null,type,id);
     document.getElementById('cr').onsubmit = async e => { e.preventDefault();
-      try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:null}));
+      try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
         toast('Demande envoyée.'); location.hash = '#/activity'; } catch (err) { toast(err?.message||'Impossible d’envoyer la demande.'); } };
   }
 }
@@ -1118,7 +1092,6 @@ async function openMemberConversation(peerId, contactId, sourceType=null, source
     const found=await lookup.maybeSingle();
     if(found.error) throw found.error;
     let id=found.data?.id;
-    if(!id && sourceType && sourceId){location.hash='#/m/new?peer='+encodeURIComponent(peerId)+'&type='+encodeURIComponent(sourceType)+'&id='+encodeURIComponent(sourceId);return;}
     if(!id){
       let source={related_source_type:null,related_source_id:null};
       if(sourceType && sourceId){ source={related_source_type:sourceType,related_source_id:sourceId}; }
@@ -1158,113 +1131,57 @@ async function contacts(){
   app.querySelectorAll('[data-chat]').forEach(b=>b.onclick=()=>openMemberConversation(b.dataset.chat,b.dataset.contact));
   const params=new URLSearchParams((location.hash.split('?')[1]||''));const focus=params.get('contact');if(focus){const el=document.getElementById('contact-'+focus);if(el)el.scrollIntoView({behavior:'smooth',block:'center'});}
 }
-async function refreshUnreadMessages(){
-  try{const rows=await q(sb.rpc('list_my_conversation_peers'));
-    state.unreadMessages=(rows||[]).reduce((s,c)=>s+(Number(c.unread_messages)||0),0);
-    const a=document.querySelector('.top-actions a[href="#/m"]');
-    if(a){let b=a.querySelector('b');if(state.unreadMessages){if(!b){b=document.createElement('b');a.appendChild(b);}b.textContent=state.unreadMessages>99?'99+':state.unreadMessages;}else if(b)b.remove();}
-  }catch(e){}
-}
 async function messenger(id){
-  clearInterval(supportPoll);supportPoll=null;
-  const LIMIT=5;
-  if(!id || !/^(new\?|[0-9a-f-]{36}$)/i.test(id)){
-    const rows=(await q(sb.rpc('list_my_conversation_peers')))||[];
-    const ctx={};
-    if(rows.length){try{
-      const cv=await q(sb.from('conversations').select('id,related_source_type,related_source_id').in('id',rows.map(c=>c.conversation_id)));
-      const byType={};(cv||[]).forEach(c=>{if(c.related_source_type&&TBL[c.related_source_type])(byType[c.related_source_type]=byType[c.related_source_type]||[]).push(c);});
-      await Promise.all(Object.entries(byType).map(async([t,l])=>{const r=await sb.from(TBL[t]).select('id,title').in('id',l.map(c=>c.related_source_id));(r.data||[]).forEach(p=>l.filter(c=>c.related_source_id===p.id).forEach(c=>{ctx[c.id]=p.title;}));}));
-    }catch(e){}}
-    rows.sort((a,b)=>(Number(b.unread_messages)>0)-(Number(a.unread_messages)>0));
-    app.innerHTML=`<div class="row"><h1>Messagerie</h1><a class="btn alt" href="#/contacts">Mes relations</a></div>`+
-      (rows.map(c=>{const u=Number(c.unread_messages)||0;return `<a class="card ${u?'unread':''}" style="display:block;text-decoration:none;color:inherit" href="#/m/${esc(c.conversation_id)}"><div class="row"><b>${esc(c.peer_name||'Membre DropAffy')}</b>${u?`<span class="tag s">${u} nouveau${u>1?'x':''}</span>`:`<span class="mut">${Number(c.total_messages)||0} message(s)</span>`}</div>${ctx[c.conversation_id]?`<p style="margin:6px 0 0">À propos de : <b>${esc(ctx[c.conversation_id])}</b></p>`:`<p class="mut" style="margin:6px 0 0">${esc(c.peer_title||'Membre de la communauté')}</p>`}</a>`;}).join('')||`<div class="card"><b>Aucune conversation</b><p class="mut">Ouvrez une publication de la Communauté et écrivez à son auteur.</p><a class="btn full" href="#/community">Voir la Communauté</a></div>`);
-    refreshUnreadMessages();return;
+  if(!id){
+    const rows=await q(sb.rpc('list_my_conversation_peers'));
+    app.innerHTML=`<a class="act-crumb" href="#/contacts">← Mes contacts</a><h1>Messagerie</h1><p class="mut">Vos échanges internes avec les membres de DropAffy.</p>`+
+      ((rows||[]).map(c=>`<a class="card ${Number(c.unread_messages)>0?'unread':''}" style="text-decoration:none;color:inherit" href="#/m/${esc(c.conversation_id)}"><div class="row"><b>${esc(c.peer_name||'Membre DropAffy')}</b>${Number(c.unread_messages)>0?`<span class="tag s">${Number(c.unread_messages)} non lu(s)</span>`:''}</div><p class="mut">${esc(c.peer_title||'Membre de la communauté')}</p><div class="row"><span class="mut">${Number(c.total_messages)||0} message(s) échangé(s)</span><span class="mut">${Number(c.peer_publications)||0} publication(s)</span></div></a>`).join('')||'<p class="card mut">Aucune conversation pour le moment. Ouvrez un contact confirmé pour commencer un échange.</p>');
+    return;
   }
-  const draft=id.startsWith('new?');
-  let convo=null,peer,srcType,srcId;
-  if(draft){const p=new URLSearchParams(id.slice(4));peer=p.get('peer');srcType=p.get('type');srcId=p.get('id');if(!peer||peer===state.me.id){location.hash='#/m';return;}}
-  else{
-    convo=await q(sb.from('conversations').select('id,user_a,user_b,status,related_source_type,related_source_id').eq('id',id).maybeSingle());
-    if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){app.innerHTML='<a href="#/m" data-back="1">← Retour</a><p class="card">Conversation introuvable ou accès refusé.</p>';return;}
-    peer=convo.user_a===state.me.id?convo.user_b:convo.user_a;srcType=convo.related_source_type;srcId=convo.related_source_id;
-    await q(sb.rpc('mark_conversation_read',{p_conversation_id:id}));
-  }
-  const msgQuery=()=>sb.from('messages').select('id,sender_id,content,created_at,moderation_status').eq('conversation_id',id).order('created_at',{ascending:true}).limit(200);
-  const [peerRows,messages]=draft?[[],[]]:await Promise.all([q(sb.rpc('list_my_conversation_peers')),q(msgQuery())]);
+  const convo=await q(sb.from('conversations').select('id,user_a,user_b,status,related_source_type,related_source_id').eq('id',id).maybeSingle());
+  if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){app.innerHTML='<a href="#/m">← Messagerie</a><p class="card">Conversation introuvable ou accès refusé.</p>';return;}
+  const peer=convo.user_a===state.me.id?convo.user_b:convo.user_a;
+  await q(sb.rpc('mark_conversation_read',{p_conversation_id:id}));
+  const [peerRows,messages]=await Promise.all([
+    q(sb.rpc('list_my_conversation_peers')),
+    q(sb.from('messages').select('id,sender_id,content,created_at,moderation_status').eq('conversation_id',id).order('created_at',{ascending:true}).limit(200))
+  ]);
   const peerInfo=(peerRows||[]).find(x=>x.conversation_id===id)||{};
-  let totalMessages=Number(peerInfo.total_messages)||messages.length;
-  let myCount=messages.filter(m=>m.sender_id===state.me.id).length;
-  let publicationOwner=null,pubTitle=null,hasOfficialContact=false,existingRequest=null;
-  if(srcType && srcId && TBL[srcType]){
-    const [pub,ttl]=await Promise.all([sb.from(TBL[srcType]).select('user_id').eq('id',srcId).maybeSingle(),sb.from(TBL[srcType]).select('title').eq('id',srcId).maybeSingle()]);
+  const name=peerInfo.peer_name||'Membre DropAffy';
+  const totalMessages=Number(peerInfo.total_messages)||messages.length;
+  let publicationOwner=null, hasOfficialContact=false, existingRequest=null;
+  if(convo.related_source_type && convo.related_source_id && TBL[convo.related_source_type]){
+    const pub=await sb.from(TBL[convo.related_source_type]).select('user_id').eq('id',convo.related_source_id).maybeSingle();
     if(!pub.error) publicationOwner=pub.data?.user_id||null;
-    if(!ttl.error) pubTitle=ttl.data?.title||null;
-    if(!draft){
-      const [contactCheck,requestCheck]=await Promise.all([
-        sb.from('contacts').select('id',{count:'exact',head:true}).or(`and(user_a.eq.${state.me.id},user_b.eq.${peer}),and(user_a.eq.${peer},user_b.eq.${state.me.id})`),
-        sb.from('contact_requests').select('id,status,requester_id,recipient_id').eq('source_type',srcType).eq('source_id',srcId).or(`and(requester_id.eq.${state.me.id},recipient_id.eq.${peer}),and(requester_id.eq.${peer},recipient_id.eq.${state.me.id})`).in('status',['pending','accepted']).order('created_at',{ascending:false}).limit(1).maybeSingle()
-      ]);
-      if(!requestCheck.error) existingRequest=requestCheck.data;
-      hasOfficialContact=(contactCheck.count||0)>0 || existingRequest?.status==='accepted';
-    }
+    const [contactCheck,requestCheck]=await Promise.all([
+      sb.from('contacts').select('id',{count:'exact',head:true}).or(`and(user_a.eq.${state.me.id},user_b.eq.${peer}),and(user_a.eq.${peer},user_b.eq.${state.me.id})`),
+      sb.from('contact_requests').select('id,status,requester_id,recipient_id').eq('source_type',convo.related_source_type).eq('source_id',convo.related_source_id).or(`and(requester_id.eq.${state.me.id},recipient_id.eq.${peer}),and(requester_id.eq.${peer},recipient_id.eq.${state.me.id})`).in('status',['pending','accepted']).order('created_at',{ascending:false}).limit(1).maybeSingle()
+    ]);
+    if(!requestCheck.error) existingRequest=requestCheck.data;
+    hasOfficialContact=(contactCheck.count||0)>0 || existingRequest?.status==='accepted';
   }
-  const limited=!!(srcId && publicationOwner && !hasOfficialContact);
-  const contactRequired=limited && myCount>=LIMIT;
+  const contactRequired=!!(convo.related_source_id && publicationOwner && !hasOfficialContact && totalMessages>=5);
   const mayRequestContact=contactRequired && state.me.id!==publicationOwner;
-  const counter=()=>hasOfficialContact?`${totalMessages} messages · contact confirmé`:limited?`${Math.min(myCount,LIMIT)}/${LIMIT} envoyés`:`${totalMessages} message(s)`;
-  const bubble=m=>`<div class="msg-b ${m.sender_id===state.me.id?'mine':''}"><div>${esc(m.content).replace(/\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`;
-  const title=draft?'Nouveau message':esc(peerInfo.peer_name||'Membre DropAffy');
-  const sub=draft?'':esc(peerInfo.peer_title||'Membre de la communauté');
-  const ctxCard=pubTitle?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/p/${esc(srcType)}/${esc(srcId)}"><span class="mut">À propos de</span><br><b>${esc(pubTitle)}</b> <span class="mut">· Voir la publication →</span></a>`:'';
-  const footer=(convo&&convo.status!=='active')?'<p class="card mut">Cette conversation est fermée.</p>':contactRequired?`<section class="card"><b>Vous avez utilisé vos ${LIMIT} messages.</b><p class="mut">Pour poursuivre, une mise en contact officielle est nécessaire.</p>${existingRequest?.status==='pending'?`<span class="tag s">${existingRequest.requester_id===state.me.id?'Votre demande de mise en contact est en attente.':'Une demande de mise en contact est déjà en attente.'}</span>`:mayRequestContact?`<button class="full" id="request-community-contact">Demander la mise en contact</button>`:'<p class="mut">Le membre qui souhaite être mis en relation doit effectuer cette démarche.</p>'}</section>`:`<form id="member-msg-form"><textarea id="member-msg-text" rows="2" maxlength="3000" placeholder="Écrivez votre message…" aria-label="Votre message" required></textarea><button id="member-msg-send">Envoyer</button><p class="mut" id="msg-err" role="alert" style="color:#b3261e"></p><p class="mut msg-hint" style="font-size:.78rem">${limited?`<span id="msg-left">${Math.max(0,LIMIT-myCount)}</span> message(s) restant(s) pour vous avant la mise en contact. `:''}Coordonnées directes interdites (modération).</p></form>`;
-  app.innerHTML=`<a class="act-crumb" href="#/m" data-back="1">← Retour</a><div class="row"><div><h1 style="margin-bottom:2px">${title}</h1>${sub?`<p class="mut" style="margin:0">${sub}</p>`:''}</div><span class="tag ${contactRequired?'s':''}" id="msg-counter">${counter()}</span></div>${ctxCard}<div class="msg-list" id="member-msg-list">${messages.map(bubble).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>${footer}`;
-  if(messages.length)window.scrollTo(0,document.body.scrollHeight);
-  if(!draft)refreshUnreadMessages();
-  const list=document.getElementById('member-msg-list'),form=document.getElementById('member-msg-form');
+  const messageCounterLabel=hasOfficialContact?`${totalMessages} messages · contact confirmé`:`${Math.min(totalMessages,5)}/5 messages`;
+  app.innerHTML=`<a class="act-crumb" href="#/m">← Toutes les conversations</a><div class="row"><div><h1 style="margin-bottom:2px">${esc(name)}</h1><p class="mut" style="margin:0">${esc(peerInfo.peer_title||'Membre de la communauté')}</p></div><span class="tag ${contactRequired?'s':''}">${messageCounterLabel}</span></div>
+    <div class="card mut">Restez dans la messagerie DropAffy. Les coordonnées directes et les rendez-vous restent soumis à la modération. ${convo.related_source_id?'Après 5 messages au total, une mise en contact est nécessaire pour continuer.':''}</div>
+    <div class="msg-list" id="member-msg-list">${messages.map(m=>`<div class="msg-b ${m.sender_id===state.me.id?'mine':''}"><div>${esc(m.content).replace(/\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>
+    ${convo.status!=='active'?'<p class="card mut">Cette conversation est fermée.</p>':contactRequired?`<section class="card"><b>Les 5 messages autorisés ont été échangés.</b><p class="mut">Pour poursuivre cette conversation, une mise en contact officielle est maintenant obligatoire.</p>${existingRequest?.status==='pending'?(existingRequest.requester_id===state.me.id?'<span class="tag s">Votre demande de mise en contact est en attente.</span>':'<span class="tag s">Une demande de mise en contact est déjà en attente.</span>'):mayRequestContact?`<button class="full" id="request-community-contact">Demander la mise en contact</button>`:'<p class="mut">Le membre qui souhaite être mis en relation doit effectuer cette démarche.</p>'}</section>`:`<form id="member-msg-form"><label for="member-msg-text">Votre message · ${Math.max(0,5-totalMessages)} message(s) restant(s)</label><textarea id="member-msg-text" rows="3" maxlength="3000" placeholder="Écrivez votre message…" required></textarea><button class="full" id="member-msg-send">Envoyer</button></form>`}`;
   const requestBtn=document.getElementById('request-community-contact');if(requestBtn)requestBtn.onclick=async()=>{
     requestBtn.disabled=true;requestBtn.textContent='Envoi…';
-    try{await q(sb.from('contact_requests').insert({requester_id:state.me.id,recipient_id:publicationOwner,source_type:srcType,source_id:srcId,message:'Demande de mise en contact après les 5 messages autorisés.'}));toast('Demande de mise en contact envoyée.');await messenger(id);}
+    try{await q(sb.from('contact_requests').insert({requester_id:state.me.id,recipient_id:publicationOwner,source_type:convo.related_source_type,source_id:convo.related_source_id,message:'Demande de mise en contact après les 5 messages autorisés.'}));toast('Demande de mise en contact envoyée.');await messenger(id);}
     catch(err){requestBtn.disabled=false;requestBtn.textContent='Demander la mise en contact';toast(err?.message||'Impossible d’envoyer la demande.');}
   };
-  if(form){
-    let draftCid=null;
-    form.onsubmit=async e=>{
-      e.preventDefault();const btn=document.getElementById('member-msg-send'),field=document.getElementById('member-msg-text'),err=document.getElementById('msg-err'),content=field.value.trim();if(!content)return;
-      err.textContent='';btn.disabled=true;btn.textContent='Envoi…';
-      try{
-        let cid=id;
-        if(draft){
-          if(!draftCid){const [a,b]=[state.me.id,peer].sort();draftCid=(await q(sb.from('conversations').insert({user_a:a,user_b:b,created_by:state.me.id,related_source_type:srcType||null,related_source_id:srcId||null}).select('id').single())).id;}
-          cid=draftCid;
-        }
-        const result=await q(sb.rpc('send_message',{p_conversation_id:cid,p_content:content}));
-        if(result?.status==='blocked'){err.textContent='Message non envoyé : les coordonnées ou tentatives de contact direct ne sont pas autorisées. Reformulez votre message.';btn.disabled=false;btn.textContent='Envoyer';field.focus();return;}
-        if(draft){location.replace('#/m/'+cid);return;}
-        list.querySelector('p.mut')?.remove();
-        list.insertAdjacentHTML('beforeend',bubble({sender_id:state.me.id,content,created_at:new Date().toISOString()}));
-        totalMessages++;myCount++;field.value='';
-        document.getElementById('msg-counter').textContent=counter();
-        const left=document.getElementById('msg-left');if(left)left.textContent=Math.max(0,LIMIT-myCount);
-        if(limited && myCount>=LIMIT){await messenger(id);return;}
-        btn.disabled=false;btn.textContent='Envoyer';field.focus();window.scrollTo(0,document.body.scrollHeight);
-      }catch(ex){
-        console.error('send_message',ex);const m=String(ex?.message||'');btn.disabled=false;btn.textContent='Envoyer';
-        if(m.includes('contact_required')){toast('Les 5 messages sont atteints. Demandez la mise en contact pour poursuivre.');await messenger(id);}
-        else if(m.includes('Limite atteinte'))err.textContent='Limite de 5 conversations atteinte pour cette publication.';
-        else err.textContent=m||'Message non envoyé. Réessayez.';
-      }
-    };
-  }
-  if(!draft){
-    let last=messages.length;
-    supportPoll=setInterval(async()=>{try{
-      const r=await msgQuery();if(r.error||!r.data||r.data.length===last)return;
-      last=r.data.length;await sb.rpc('mark_conversation_read',{p_conversation_id:id});
-      const f=document.getElementById('member-msg-text');
-      if(f&&f.value.trim()){list.innerHTML=r.data.map(bubble).join('');}else{await messenger(id);}
-    }catch(e){}},8000);
-  }
+  const list=document.getElementById('member-msg-list');if(list)list.scrollTop=list.scrollHeight;
+  const form=document.getElementById('member-msg-form');if(form)form.onsubmit=async e=>{
+    e.preventDefault();const btn=document.getElementById('member-msg-send'),field=document.getElementById('member-msg-text'),content=field.value.trim();if(!content)return;
+    btn.disabled=true;btn.textContent='Envoi…';
+    try{const result=await q(sb.rpc('send_message',{p_conversation_id:id,p_content:content}));
+      if(result?.status==='blocked'){toast('Message bloqué : les coordonnées ou tentatives de contact direct ne sont pas autorisées ici.');}
+      else {toast('Message envoyé.');}
+      await messenger(id);
+    }catch(err){console.error('send_message',err);if(String(err?.message||'').includes('contact_required')){toast('Les 5 messages sont atteints. Demandez la mise en contact pour poursuivre.');await messenger(id);}else{btn.disabled=false;btn.textContent='Envoyer';toast(err?.message||'Message non envoyé.');}}
+  };
 }
 
 /* =========================================================================
@@ -1706,7 +1623,7 @@ function activityCampaigns() {
     <div class="card"><span class="tag s">Bientôt disponible</span>
       <h2 style="margin-top:8px">DropAds</h2>
       <p class="mut">Gagnez de l’argent en partageant des offres ou des services. Ce module ouvrira quand ses règles seront définies.</p>
-      <a class="btn full" href="#/discover">En savoir plus</a></div>`;
+      <a class="btn full" href="#/m/dropads">En savoir plus</a></div>`;
 }
 
 // --- Routeur interne du volet Activité ---
@@ -2473,7 +2390,7 @@ function waitingPage(){nav.hidden=true;topbar.hidden=false;topbar.innerHTML=`<sp
 
 // ===== src/main.js =====
 const ROUTES = {'':home, discover, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile, support:supportMember, m:messenger,
-  admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, centrale:centraleRoot, product, immobilier, transport, seller};
+  admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
 
 async function centraleSupplier(sid) { return catalogue(); }
 
@@ -2500,7 +2417,6 @@ async function route() {
   if(!state.isAdmin && state.accountStatus && state.accountStatus!=='active' && state.accountStatus!=='pending'){nav.hidden=true;topbar.hidden=false;app.innerHTML='<div class="card"><h1>Compte suspendu</h1><p>Votre compte ne peut pas accéder à la plateforme. Contactez l’assistance pour obtenir des informations.</p><a class="btn full" href="#/support">Contacter l’assistance</a></div>';return;}
   if(location.hash==='#/waiting' && state.accountStatus==='active'){location.hash='#/';return;}
   setNav();
-  if(!location.hash.startsWith('#/m/'))refreshUnreadMessages();
   const [, k = '', a, b] = (location.hash || '#/').split('/');
   if (k === 'admin' && !state.isAdmin && !(a === 'support' && state.supportCats.length)) { if (my === rid) app.innerHTML = '<p class="card">Accès refusé : réservé aux administrateurs.</p>'; return; }
   const fn = ROUTES[k];
