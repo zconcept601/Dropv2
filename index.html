@@ -1070,9 +1070,9 @@ async function detail(type, id) {
       ${(r.images||[]).length?`<p class="mut">Photos actuelles — décochez celles à retirer.</p><div class="image-picks">${detailImages.map((im,i)=>`<label class="image-pick"><img src="${esc(im.url)}" alt="Photo actuelle ${i+1}"><small><input type="checkbox" name="keep-image" value="${esc(im.path)}" checked style="width:auto;margin:0 6px 0 0">Conserver</small></label>`).join('')}</div>`:''}
       <label>Ajouter des photos (2 maximum au total)<input id="edit-community-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="edit-community-images-preview" class="image-picks"></div>
       <button class="full">Enregistrer les modifications</button><button type="button" class="alt full" id="pub-edit-cancel">Annuler</button><p class="mut">Une modification soumise renvoie la publication en validation administrative.</p></form>
-    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Chacun peut envoyer jusqu’à 5 messages (vous et l’auteur de la publication). La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="full" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
-  <form id="cr" class="card"><label>Ou demander directement une mise en contact<textarea id="m" rows="3" placeholder="Message facultatif"></textarea></label>
-  <button class="alt full">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
+    </section>` : `<section class="card"><b>Écrire à l’auteur</b><p class="mut">Chacun peut envoyer jusqu’à 5 messages (vous et l’auteur). Ensuite, une mise en contact est nécessaire.</p><textarea id="first-msg" rows="3" maxlength="3000" placeholder="Votre message…" aria-label="Votre message"></textarea><p class="mut" id="first-msg-err" role="alert" style="color:#b3261e;margin:4px 0"></p><button class="full" id="start-community-chat">${icon('chat')} Envoyer le message</button></section>
+  <form id="cr" class="card"><b>Mise en contact officielle</b>
+  <button class="alt full" style="margin-top:8px">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
   if(mine){
     const form=document.getElementById('pub-edit-form');
     document.getElementById('pub-edit-toggle').onclick=()=>form.hidden=!form.hidden;
@@ -1082,9 +1082,23 @@ async function detail(type, id) {
     const relaunch=document.getElementById('pub-relaunch');if(relaunch)relaunch.onclick=async()=>{if(!await askConfirm('Votre publication sera soumise à une nouvelle validation. Après approbation, elle sera visible pendant 5 jours.',{ok:'Soumettre à nouveau'}))return;try{await q(sb.from(TBL[type]).update({status:'pending'}).eq('id',id).eq('user_id',state.me.id));toast('Publication renvoyée pour validation.');detail(type,id);}catch(_){}};
     document.getElementById('pub-delete').onclick=async()=>{if(!await askConfirm('Supprimer définitivement cette publication ? Les mises en relation déjà enregistrées ne sont pas automatiquement annulées.',{ok:'Supprimer',danger:true}))return;try{await q(sb.from(TBL[type]).delete().eq('id',id).eq('user_id',state.me.id));toast('Publication supprimée.');location.hash='#/activity/publications';}catch(_){}};
   } else {
-    document.getElementById('start-community-chat').onclick=()=>openMemberConversation(r.user_id,null,type,id);
+    document.getElementById('start-community-chat').onclick=async e=>{
+      const btn=e.currentTarget,f=document.getElementById('first-msg'),err=document.getElementById('first-msg-err'),content=f.value.trim();
+      err.textContent='';if(!content){err.textContent='Écrivez votre message.';f.focus();return;}
+      btn.disabled=true;const label=btn.innerHTML;btn.textContent='Envoi…';
+      try{
+        const [ua,ub]=[state.me.id,r.user_id].sort();
+        const fr=await sb.from('conversations').select('id').eq('user_a',ua).eq('user_b',ub).eq('related_source_type',type).eq('related_source_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle();
+        if(fr.error)throw fr.error;
+        let cid=fr.data?.id;
+        if(!cid)cid=(await q(sb.from('conversations').insert({user_a:ua,user_b:ub,created_by:state.me.id,related_source_type:type,related_source_id:id}).select('id').single())).id;
+        const res=await q(sb.rpc('send_message',{p_conversation_id:cid,p_content:content}));
+        if(res?.status==='blocked'){err.textContent='Message non envoyé : les coordonnées ou tentatives de contact direct ne sont pas autorisées. Reformulez.';btn.disabled=false;btn.innerHTML=label;return;}
+        location.hash='#/m/'+cid;
+      }catch(ex){btn.disabled=false;btn.innerHTML=label;err.textContent=String(ex?.message||'').includes('Limite atteinte')?'Limite de 5 conversations atteinte pour cette publication.':(ex?.message||'Message non envoyé. Réessayez.');}
+    };
     document.getElementById('cr').onsubmit = async e => { e.preventDefault();
-      try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:document.getElementById('m').value.trim() || null}));
+      try { await q(sb.from('contact_requests').insert({requester_id:state.me.id, recipient_id:r.user_id, source_type:type, source_id:id, message:null}));
         toast('Demande envoyée.'); location.hash = '#/activity'; } catch (err) { toast(err?.message||'Impossible d’envoyer la demande.'); } };
   }
 }
@@ -2454,7 +2468,7 @@ function waitingPage(){nav.hidden=true;topbar.hidden=false;topbar.innerHTML=`<sp
 
 // ===== src/main.js =====
 const ROUTES = {'':home, discover, opportunities, community, publish, contacts, activity:activities, notifications, evolution, wallet, profile, support:supportMember, m:messenger,
-  admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, m:soon, centrale:centraleRoot, product, immobilier, transport, seller};
+  admin:(a,b)=>{ const s=(a||'').split('?')[0]; return s==='centrale'?adminCentrale(): s==='finance'?adminFinance(): s==='support'?adminSupport(b): admin(); }, p:detail, centrale:centraleRoot, product, immobilier, transport, seller};
 
 async function centraleSupplier(sid) { return catalogue(); }
 
