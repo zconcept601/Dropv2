@@ -68,7 +68,8 @@ nav a.on{background:var(--tint);color:var(--brand)}
 .image-pick button{position:absolute;top:5px;right:5px;margin:0;padding:5px 9px;border-radius:10px;background:#8f2631}
 .image-pick small{display:block;padding:5px 8px;color:var(--mut)}
 
-.msg-list{display:flex;flex-direction:column;gap:10px;margin:14px 0}.msg-b{max-width:88%;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--sh);overflow-wrap:anywhere}.msg-b.mine{align-self:flex-end;background:#104A35;border-color:#267653}.msg-b .mut{display:block;margin-top:5px;font-size:.75rem}.support-contact{display:flex;gap:8px;flex-wrap:wrap}.support-contact .btn{flex:1;min-width:110px}
+.msg-list{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.msg-counters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 12px}.msg-counters span{display:inline-flex;gap:4px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface);font-size:.78rem;color:var(--mut)}.msg-counters b{color:var(--ink)}.msg-b{max-width:88%;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--sh);overflow-wrap:anywhere}.msg-b.mine{align-self:flex-end;background:#104A35;border-color:#267653}.msg-b .mut{display:block;margin-top:5px;font-size:.75rem}.support-contact{display:flex;gap:8px;flex-wrap:wrap}.support-contact .btn{flex:1;min-width:110px}
 @media(min-width:900px){main{max-width:720px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .btn.alt{background:var(--surface);color:var(--brand);border:1.5px solid var(--line);box-shadow:none}
@@ -1066,7 +1067,7 @@ async function detail(type, id) {
       ${(r.images||[]).length?`<p class="mut">Photos actuelles — décochez celles à retirer.</p><div class="image-picks">${detailImages.map((im,i)=>`<label class="image-pick"><img src="${esc(im.url)}" alt="Photo actuelle ${i+1}"><small><input type="checkbox" name="keep-image" value="${esc(im.path)}" checked style="width:auto;margin:0 6px 0 0">Conserver</small></label>`).join('')}</div>`:''}
       <label>Ajouter des photos (2 maximum au total)<input id="edit-community-images-input" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="edit-community-images-preview" class="image-picks"></div>
       <button class="full">Enregistrer les modifications</button><button type="button" class="alt full" id="pub-edit-cancel">Annuler</button><p class="mut">Une modification soumise renvoie la publication en validation administrative.</p></form>
-    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Vous pouvez envoyer jusqu’à 5 messages au total dans cette conversation. La mise en contact devient obligatoire pour poursuivre l’échange.</p><button class="community-message-btn" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
+    </section>` : `<section class="card"><b>Échanger avant la mise en contact</b><p class="mut">Chaque participant peut envoyer jusqu’à 5 messages dans cette conversation. Les limites sont indépendantes ; une mise en contact officielle permet ensuite de poursuivre les échanges.</p><button class="community-message-btn" id="start-community-chat">${icon('chat')} Envoyer un message</button></section>
   <form id="cr" class="card"><label>Ou demander directement une mise en contact<textarea id="m" rows="3" placeholder="Message facultatif"></textarea></label>
   <button class="alt full">Demander une mise en contact</button><p class="mut">Les coordonnées sont partagées si l’auteur accepte.</p></form>`}`;
   if(mine){
@@ -1141,49 +1142,148 @@ async function messenger(id){
       ((rows||[]).map(c=>`<a class="card ${Number(c.unread_messages)>0?'unread':''}" style="text-decoration:none;color:inherit" href="#/m/${esc(c.conversation_id)}"><div class="row"><b>${esc(c.peer_name||'Membre DropAffy')}</b>${Number(c.unread_messages)>0?`<span class="tag s">${Number(c.unread_messages)} non lu(s)</span>`:''}</div><p class="mut">${esc(c.peer_title||'Membre de la communauté')}</p><div class="row"><span class="mut">${Number(c.total_messages)||0} message(s) échangé(s)</span><span class="mut">${Number(c.peer_publications)||0} publication(s)</span></div></a>`).join('')||'<p class="card mut">Aucune conversation pour le moment. Ouvrez un contact confirmé pour commencer un échange.</p>');
     return;
   }
+
   const convo=await q(sb.from('conversations').select('id,user_a,user_b,status,related_source_type,related_source_id').eq('id',id).maybeSingle());
-  if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){app.innerHTML='<a href="#/m">← Messagerie</a><p class="card">Conversation introuvable ou accès refusé.</p>';return;}
+  if(!convo || ![convo.user_a,convo.user_b].includes(state.me.id)){
+    app.innerHTML='<a href="#/m">← Messagerie</a><p class="card">Conversation introuvable ou accès refusé.</p>';
+    return;
+  }
+
   const peer=convo.user_a===state.me.id?convo.user_b:convo.user_a;
   await q(sb.rpc('mark_conversation_read',{p_conversation_id:id}));
-  const [peerRows,messages]=await Promise.all([
+
+  const [peerRows,messages,myCountResult,peerCountResult,contactCheck]=await Promise.all([
     q(sb.rpc('list_my_conversation_peers')),
-    q(sb.from('messages').select('id,sender_id,content,created_at,moderation_status').eq('conversation_id',id).order('created_at',{ascending:true}).limit(200))
+    q(sb.from('messages').select('id,sender_id,content,created_at,moderation_status').eq('conversation_id',id).order('created_at',{ascending:true}).limit(200)),
+    sb.from('messages').select('id',{count:'exact',head:true}).eq('conversation_id',id).eq('sender_id',state.me.id),
+    sb.from('messages').select('id',{count:'exact',head:true}).eq('conversation_id',id).eq('sender_id',peer),
+    sb.from('contacts').select('id',{count:'exact',head:true}).or(`and(user_a.eq.${state.me.id},user_b.eq.${peer}),and(user_a.eq.${peer},user_b.eq.${state.me.id})`)
   ]);
+
+  if(myCountResult.error)throw myCountResult.error;
+  if(peerCountResult.error)throw peerCountResult.error;
+  if(contactCheck.error)throw contactCheck.error;
+
   const peerInfo=(peerRows||[]).find(x=>x.conversation_id===id)||{};
   const name=peerInfo.peer_name||'Membre DropAffy';
-  const totalMessages=Number(peerInfo.total_messages)||messages.length;
-  let publicationOwner=null, hasOfficialContact=false, existingRequest=null;
+  const myMessageCount=Number(myCountResult.count)||0;
+  const peerMessageCount=Number(peerCountResult.count)||0;
+  const hasOfficialContact=(contactCheck.count||0)>0;
+  let publicationOwner=null,existingRequest=null;
+
   if(convo.related_source_type && convo.related_source_id && TBL[convo.related_source_type]){
     const pub=await sb.from(TBL[convo.related_source_type]).select('user_id').eq('id',convo.related_source_id).maybeSingle();
-    if(!pub.error) publicationOwner=pub.data?.user_id||null;
-    const [contactCheck,requestCheck]=await Promise.all([
-      sb.from('contacts').select('id',{count:'exact',head:true}).or(`and(user_a.eq.${state.me.id},user_b.eq.${peer}),and(user_a.eq.${peer},user_b.eq.${state.me.id})`),
-      sb.from('contact_requests').select('id,status,requester_id,recipient_id').eq('source_type',convo.related_source_type).eq('source_id',convo.related_source_id).or(`and(requester_id.eq.${state.me.id},recipient_id.eq.${peer}),and(requester_id.eq.${peer},recipient_id.eq.${state.me.id})`).in('status',['pending','accepted']).order('created_at',{ascending:false}).limit(1).maybeSingle()
-    ]);
-    if(!requestCheck.error) existingRequest=requestCheck.data;
-    hasOfficialContact=(contactCheck.count||0)>0 || existingRequest?.status==='accepted';
+    if(!pub.error)publicationOwner=pub.data?.user_id||null;
+
+    const requestCheck=await sb.from('contact_requests')
+      .select('id,status,requester_id,recipient_id')
+      .eq('source_type',convo.related_source_type)
+      .eq('source_id',convo.related_source_id)
+      .or(`and(requester_id.eq.${state.me.id},recipient_id.eq.${peer}),and(requester_id.eq.${peer},recipient_id.eq.${state.me.id})`)
+      .in('status',['pending','accepted'])
+      .order('created_at',{ascending:false})
+      .limit(1)
+      .maybeSingle();
+
+    if(!requestCheck.error)existingRequest=requestCheck.data;
   }
-  const contactRequired=!!(convo.related_source_id && publicationOwner && !hasOfficialContact && totalMessages>=5);
-  const mayRequestContact=contactRequired && state.me.id!==publicationOwner;
-  const messageCounterLabel=hasOfficialContact?`${totalMessages} messages · contact confirmé`:`${Math.min(totalMessages,5)}/5 messages`;
-  app.innerHTML=`<a class="act-crumb" href="#/m">← Toutes les conversations</a><div class="row"><div><h1 style="margin-bottom:2px">${esc(name)}</h1><p class="mut" style="margin:0">${esc(peerInfo.peer_title||'Membre de la communauté')}</p></div><span class="tag ${contactRequired?'s':''}">${messageCounterLabel}</span></div>
-    <div class="card mut">Restez dans la messagerie DropAffy. Les coordonnées directes et les rendez-vous restent soumis à la modération. ${convo.related_source_id?'Après 5 messages au total, une mise en contact est nécessaire pour continuer.':''}</div>
-    <div class="msg-list" id="member-msg-list">${messages.map(m=>`<div class="msg-b ${m.sender_id===state.me.id?'mine':''}"><div>${esc(m.content).replace(/\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>
-    ${convo.status!=='active'?'<p class="card mut">Cette conversation est fermée.</p>':contactRequired?`<section class="card"><b>Les 5 messages autorisés ont été échangés.</b><p class="mut">Pour poursuivre cette conversation, une mise en contact officielle est maintenant obligatoire.</p>${existingRequest?.status==='pending'?(existingRequest.requester_id===state.me.id?'<span class="tag s">Votre demande de mise en contact est en attente.</span>':'<span class="tag s">Une demande de mise en contact est déjà en attente.</span>'):mayRequestContact?`<button class="full" id="request-community-contact">Demander la mise en contact</button>`:'<p class="mut">Le membre qui souhaite être mis en relation doit effectuer cette démarche.</p>'}</section>`:`<form id="member-msg-form"><label for="member-msg-text">Votre message · ${Math.max(0,5-totalMessages)} message(s) restant(s)</label><textarea id="member-msg-text" rows="3" maxlength="3000" placeholder="Écrivez votre message…" required></textarea><button class="full" id="member-msg-send">Envoyer</button></form>`}`;
-  const requestBtn=document.getElementById('request-community-contact');if(requestBtn)requestBtn.onclick=async()=>{
-    requestBtn.disabled=true;requestBtn.textContent='Envoi…';
-    try{await q(sb.from('contact_requests').insert({requester_id:state.me.id,recipient_id:publicationOwner,source_type:convo.related_source_type,source_id:convo.related_source_id,message:'Demande de mise en contact après les 5 messages autorisés.'}));toast('Demande de mise en contact envoyée.');await messenger(id);}
-    catch(err){requestBtn.disabled=false;requestBtn.textContent='Demander la mise en contact';toast(err?.message||'Impossible d’envoyer la demande.');}
-  };
-  const list=document.getElementById('member-msg-list');if(list)list.scrollTop=list.scrollHeight;
-  const form=document.getElementById('member-msg-form');if(form)form.onsubmit=async e=>{
-    e.preventDefault();const btn=document.getElementById('member-msg-send'),field=document.getElementById('member-msg-text'),content=field.value.trim();if(!content)return;
-    btn.disabled=true;btn.textContent='Envoi…';
-    try{const result=await q(sb.rpc('send_message',{p_conversation_id:id,p_content:content}));
-      if(result?.status==='blocked'){toast('Message bloqué : les coordonnées ou tentatives de contact direct ne sont pas autorisées ici.');}
-      else {toast('Message envoyé.');}
+
+  const contactEstablished=hasOfficialContact || existingRequest?.status==='accepted';
+  const myLimitReached=myMessageCount>=5;
+  const peerLimitReached=peerMessageCount>=5;
+  const mayRequestContact=!contactEstablished && !!(convo.related_source_id && publicationOwner && state.me.id!==publicationOwner);
+  const messageCounters=`<div class="msg-counters" aria-live="polite"><span><b>Vos messages :</b> ${Math.min(myMessageCount,5)}/5</span><span><b>Messages de l'autre membre :</b> ${Math.min(peerMessageCount,5)}/5</span></div>`;
+
+  app.innerHTML=`<a class="act-crumb" href="#/m">← Toutes les conversations</a>
+    <div class="row"><div><h1 style="margin-bottom:2px">${esc(name)}</h1><p class="mut" style="margin:0">${esc(peerInfo.peer_title||'Membre de la communauté')}</p></div></div>
+    ${messageCounters}
+    <div class="card mut">Restez dans la messagerie DropAffy. Les coordonnées directes et les rendez-vous restent soumis à la modération.</div>
+    <div class="msg-list" id="member-msg-list">${messages.map(m=>`<div class="msg-b ${m.sender_id===state.me.id?'mine':''}"><div>${esc(m.content).replace(/\\n/g,'<br>')}</div><span class="mut">${dt(m.created_at)}</span></div>`).join('')||'<p class="mut">Début de la conversation. Envoyez votre premier message.</p>'}</div>
+    ${contactEstablished
+      ? `<section class="card"><b>Conversation interne clôturée</b><p class="mut">La mise en contact officielle a été acceptée et le contact est établi. Les nouveaux messages internes sont désactivés pour les deux participants. Votre historique reste consultable en lecture seule.</p><a class="btn full" href="#/contacts">Consulter mes contacts</a></section>`
+      : convo.status!=='active'
+        ? '<p class="card mut">Cette conversation est fermée. L’historique reste consultable.</p>'
+        : `<section class="card"><b>Limite de messagerie</b><p class="mut">Chaque participant peut envoyer jusqu’à 5 messages dans cette conversation. Votre limite est indépendante de celle de l’autre membre.</p></section>
+          ${myLimitReached
+            ? '<section class="card"><b>Vous avez atteint votre limite de 5 messages.</b><p class="mut">Votre saisie et le bouton d’envoi sont désactivés. L’autre membre conserve sa propre limite de 5 messages.</p></section>'
+            : ''}
+          <form id="member-msg-form"><label for="member-msg-text">Votre message · ${Math.max(0,5-myMessageCount)} message(s) restant(s)</label><textarea id="member-msg-text" rows="3" maxlength="3000" placeholder="${myLimitReached?'Limite de 5 messages atteinte.':'Écrivez votre message…'}" ${myLimitReached?'disabled':''} required></textarea><button class="full" id="member-msg-send" ${myLimitReached?'disabled':''}>Envoyer</button></form>
+          ${peerLimitReached?'<p class="mut">L’autre membre a atteint sa limite de 5 messages.</p>':''}
+          ${existingRequest?.status==='pending'?`<section class="card"><span class="tag s">${existingRequest.requester_id===state.me.id?'Votre demande de mise en contact est en attente.':'Une demande de mise en contact est déjà en attente.'}</span></section>`:''}
+          ${myLimitReached && mayRequestContact && existingRequest?.status!=='pending'?`<section class="card"><b>Pour poursuivre les échanges</b><p class="mut">Votre quota de messages est atteint. Vous pouvez demander une mise en contact officielle.</p><button class="full" id="request-community-contact">Demander la mise en contact</button></section>`:''}
+        `}`;
+
+  const requestBtn=document.getElementById('request-community-contact');
+  if(requestBtn)requestBtn.onclick=async()=>{
+    requestBtn.disabled=true;
+    requestBtn.textContent='Envoi…';
+    try{
+      await q(sb.from('contact_requests').insert({
+        requester_id:state.me.id,
+        recipient_id:publicationOwner,
+        source_type:convo.related_source_type,
+        source_id:convo.related_source_id,
+        message:'Demande de mise en contact après avoir atteint la limite individuelle de messages.'
+      }));
+      toast('Demande de mise en contact envoyée.');
       await messenger(id);
-    }catch(err){console.error('send_message',err);if(String(err?.message||'').includes('contact_required')){toast('Les 5 messages sont atteints. Demandez la mise en contact pour poursuivre.');await messenger(id);}else{btn.disabled=false;btn.textContent='Envoyer';toast(err?.message||'Message non envoyé.');}}
+    }catch(err){
+      requestBtn.disabled=false;
+      requestBtn.textContent='Demander la mise en contact';
+      toast(err?.message||'Impossible d’envoyer la demande.');
+    }
+  };
+
+  const list=document.getElementById('member-msg-list');
+  if(list)list.scrollTop=list.scrollHeight;
+
+  const form=document.getElementById('member-msg-form');
+  if(form)form.onsubmit=async e=>{
+    e.preventDefault();
+    const btn=document.getElementById('member-msg-send');
+    const field=document.getElementById('member-msg-text');
+    const content=field.value.trim();
+    if(!content || myMessageCount>=5)return;
+
+    btn.disabled=true;
+    btn.textContent='Envoi…';
+
+    try{
+      const result=await q(sb.rpc('send_message',{p_conversation_id:id,p_content:content}));
+      const resultStatus=typeof result==='string'?result:result?.status;
+      if(resultStatus==='blocked'){
+        toast('Message bloqué : les coordonnées ou tentatives de contact direct ne sont pas autorisées ici.');
+        btn.disabled=false;
+        btn.textContent='Envoyer';
+        return;
+      }
+      if(resultStatus==='sender_message_limit_reached'){
+        toast('Vous avez atteint votre limite de 5 messages.');
+        await messenger(id);
+        return;
+      }
+      if(resultStatus==='contact_confirmed_messaging_disabled'){
+        toast('La mise en contact est établie : la messagerie interne est clôturée.');
+        await messenger(id);
+        return;
+      }
+      toast('Message envoyé.');
+      await messenger(id);
+    }catch(err){
+      console.error('send_message',err);
+      const errorText=[err?.message,err?.details,err?.hint,err?.code].filter(Boolean).join(' ');
+      if(errorText.includes('sender_message_limit_reached')){
+        toast('Vous avez atteint votre limite de 5 messages.');
+        await messenger(id);
+      }else if(errorText.includes('contact_confirmed_messaging_disabled')){
+        toast('La mise en contact est établie : la messagerie interne est clôturée.');
+        await messenger(id);
+      }else{
+        btn.disabled=false;
+        btn.textContent='Envoyer';
+        toast(err?.message||'Message non envoyé. Réessayez.');
+      }
+    }
   };
 }
 
