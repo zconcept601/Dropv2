@@ -2600,7 +2600,7 @@ async function learningAdmin(id){
     <label>Ajouter une image dans le contenu (facultatif)<input id="learning-inline-image" type="file" accept="image/jpeg,image/png,image/webp"></label>
     <label>Lien vidéo ou ressource (facultatif)<input id="learning-video" type="url" value="${val('video_url')}" placeholder="https://…"></label>
     <label>Document PDF (facultatif)<input id="learning-pdf" type="file" accept="application/pdf"></label>${item?.pdf_url?`<p class="mut"><a href="${val('pdf_url')}" target="_blank" rel="noopener">PDF actuellement associé</a></p>`:''}
-    <button class="full">Enregistrer le contenu</button></form>
+    <button type="submit" class="full">Enregistrer le contenu</button></form>
     ${item?`<div class="card"><b>Publication</b><p class="mut">Statut actuel : ${({draft:'Brouillon',published:'Publié',archived:'Archivé'})[item.status]}</p><div class="stack">${item.status!=='published'?'<button id="learning-publish">Publier</button>':''}${item.status==='published'?'<button class="alt" id="learning-archive">Archiver</button>':''}${item.status==='archived'?'<button id="learning-republish">Remettre en brouillon</button>':''}<button class="bad" id="learning-delete">Supprimer définitivement</button></div></div>`:''}`;
   app.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{document.getElementById('learning-content').focus();document.execCommand(b.dataset.edit,false,b.dataset.value||null);});
   document.getElementById('learning-inline-image').onchange=async e=>{
